@@ -58,7 +58,8 @@
       "Bash(Get-ChildItem -Path \"c:\\\\git\\\\app-support-portal\\\\app\" -Recurse -Include \"*.tsx\", \"*.ts\")",
       "Bash(Find-Item -Path \"c:\\\\git\\\\app-support-portal\\\\db\" -Include \"*.ts\")",
       "Bash(Remove-Item \"c:/git/app-support-portal/middleware.ts\")",
-      "Bash(npx shadcn@latest add calendar popover --yes)"
+      "Bash(npx shadcn@latest add calendar popover --yes)",
+      "PowerShell(Get-ChildItem -Path \"c:\\\\git\\\\app-support-portal\" -Force | Select-Object Name, @{Name=\"Type\";Expression={if\\($_.PSIsContainer\\){\"Directory\"}else{\"File\"}}} | Format-Table -AutoSize)"
     ],
     "additionalDirectories": [
       "c:\\git\\app-support-portal\\app\\api\\incidents"

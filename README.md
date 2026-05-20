@@ -1,36 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# App Support Portal
+
+An internal support portal for monitoring application uptime, tracking incidents, and reviewing weekly bug reports. Built with Next.js App Router, authenticated via Microsoft Entra ID, and backed by PostgreSQL.
+
+## Features
+
+- **Status Dashboard** — Live Better Stack uptime monitoring across 8 product groups, auto-refreshes every 60 seconds
+- **Incident Tracking** — Full CRUD incident management with Admin/Viewer role enforcement
+- **Weekly Bug Report** — Jira-integrated bug report view with metrics and filtering
+- **User Management** — Admin-only user role assignment and account management
 
 ## Getting Started
 
-First, run the development server:
+### Prerequisites
+
+- Node.js 18+
+- PostgreSQL database
+- Microsoft Entra ID app registration
+- Better Stack account and API key
+- Jira account and API token
+
+### Setup
+
+1. Install dependencies:
+
+```bash
+npm install
+```
+
+2. Copy the environment template and fill in values:
+
+```bash
+cp .env.example .env.local
+```
+
+3. Run database migrations and seed initial data:
+
+```bash
+npm run db:migrate
+npm run db:seed
+```
+
+4. Start the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment Variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Description |
+|----------|-------------|
+| `AUTH_SECRET` | 32-byte base64 secret (`openssl rand -base64 32`) |
+| `AUTH_MICROSOFT_ENTRA_ID_ID` | Azure Entra ID client ID |
+| `AUTH_MICROSOFT_ENTRA_ID_SECRET` | Azure Entra ID client secret |
+| `AUTH_MICROSOFT_ENTRA_ID_TENANT_ID` | Azure Entra ID tenant ID |
+| `NEXTAUTH_URL` | App URL (`http://localhost:3000` for dev) |
+| `AUTH_TRUST_HOST` | `true` when behind a reverse proxy |
+| `AUTH_ADMIN_EMAILS` | Comma-separated emails that receive the Admin role |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `NEXT_PUBLIC_API_BASE_URL` | External backend API base URL (optional) |
+| `JIRA_BASE_URL` | Jira instance URL |
+| `JIRA_EMAIL` | Atlassian account email |
+| `JIRA_API_TOKEN` | Atlassian API token |
+| `BETTERSTACK_API_KEY` | Better Stack uptime monitoring API key |
+| `LOG_LEVEL` | Pino log level (`info` recommended for production) |
+| `LOG_TO_FILE` | Enable file logging to `logs/` |
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run dev          # Start development server (localhost:3000)
+npm run build        # Production build
+npm run start        # Start production server
+npm run lint         # Run ESLint
+npm run db:generate  # Generate Drizzle schema migrations
+npm run db:migrate   # Run pending database migrations
+npm run db:studio    # Launch Drizzle Studio (database browser)
+npm run db:seed      # Seed database with initial incident data
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Tech Stack
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Layer | Technology |
+|-------|-----------|
+| Framework | Next.js (App Router) |
+| Auth | NextAuth v5 + Microsoft Entra ID |
+| Database | PostgreSQL + Drizzle ORM |
+| Data fetching | TanStack React Query |
+| State | Zustand |
+| UI | shadcn/ui (Radix UI) + Tailwind CSS v4 |
+| Validation | Zod |
+| Logging | Pino |
 
-## Deploy on Vercel
+## Roles
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Users are assigned a role on first sign-in:
+- **Admin** — Full CRUD access to incidents and users. Emails listed in `AUTH_ADMIN_EMAILS` are bootstrapped as admins.
+- **Viewer** — Read-only access.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Deployment
+
+The app is containerized for deployment. A `Dockerfile`, `docker-compose.dev.yml`, and `deploy.sh` are included. `next.config.ts` uses `output: "standalone"`.
+
+Set `AUTH_TRUST_HOST=true` when deploying behind a reverse proxy (e.g., Azure Container Apps).
