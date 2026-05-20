@@ -31,6 +31,7 @@ This is a Next.js App Router application using route groups:
 | Route | Description |
 |-------|-------------|
 | `/` | Better Stack uptime dashboard — fetches from `/api/betterstack/monitors`, shows per-group/monitor status, auto-refreshes every 60s |
+| `/status` | Partner Status dashboard — live third-party vendor status (infrastructure + ad platforms); fetches from `/api/vendor-status`, auto-refreshes every 5 min |
 | `/incident-tracking` | Incident list with filtering; Admin sees Add/Edit/Delete, Viewer is read-only |
 | `/weekly-bug-report` | Weekly bug report view with Jira integration |
 | `/admin/users` | User management: role change, delete (Admin only) |
@@ -45,6 +46,7 @@ This is a Next.js App Router application using route groups:
 - `hooks/useUsers.ts` — `useUsers`, `useUpdateUserRole`, `useDeleteUser`
 - `hooks/useBugReports.ts`, `hooks/useBugMetrics.ts` — bug report data and metrics
 - `hooks/useJiraIssues.ts` — Jira issue fetching
+- `hooks/useVendorStatus.ts` — third-party vendor status; refetches every 5 min, no window-focus refetch
 - `hooks/useScrollSpy.ts` — scroll-based section detection
 
 The `QueryProvider` is set up in `components/providers/QueryProvider.tsx`.
@@ -56,9 +58,9 @@ The `QueryProvider` is set up in `components/providers/QueryProvider.tsx`.
 
 **Validation** uses Zod. Schemas live in `schemas/index.ts` and types are derived via `z.infer<>`.
 
-**UI components** are shadcn/ui (Radix UI) in `components/ui/`. Add new ones with the shadcn CLI: `npx shadcn@latest add <component>`. Feature components are organized by domain: `components/bug-report/`, `components/incident/`, `components/layout/`.
+**UI components** are shadcn/ui (Radix UI) in `components/ui/`. Add new ones with the shadcn CLI: `npx shadcn@latest add <component>`. Feature components are organized by domain: `components/bug-report/`, `components/incident/`, `components/layout/`, `components/status/`.
 
-**Styling** uses Tailwind CSS v4 with CSS variables. Each feature area also has a scoped `.css` file (e.g., `bug-report.css`, `incident-tracking.css`). Global styles are in `app/globals.css`.
+**Styling** uses Tailwind CSS v4 with CSS variables. Each feature area also has a scoped `.css` file (e.g., `bug-report.css`, `incident-tracking.css`). Global styles are in `app/globals.css`. Shared button/element class strings are in `lib/styles.ts`.
 
 **Logging** uses Pino. Logger is configured in `lib/logger.ts`. Controlled via `LOG_LEVEL` and `LOG_TO_FILE` env vars. Logs are written to `logs/`.
 
@@ -73,6 +75,7 @@ The `QueryProvider` is set up in `components/providers/QueryProvider.tsx`.
 | `/api/users/[id]` | PUT, DELETE | Role update, delete; Admin only; self-delete prevented |
 | `/api/betterstack/monitors` | GET | Proxies Better Stack API with pagination |
 | `/api/betterstack/history` | GET | Better Stack uptime history |
+| `/api/vendor-status` | GET | Aggregates live status from third-party vendor APIs (RSS + Statuspage JSON); no auth required — all sources are public |
 | `/api/jira/projects` | GET | Fetch Jira projects |
 | `/api/jira/weekly` | GET | Weekly Jira report |
 | `/api/jira/historical` | GET | Historical Jira issues |
@@ -90,6 +93,20 @@ The `QueryProvider` is set up in `components/providers/QueryProvider.tsx`.
 - Review Ingestion
 
 Helper exports: `getMonitorDisplayName()`, `normalizeMonitorName()`, `GROUPED_MONITOR_NAMES`.
+
+## Partner Status (Third-Party Vendors)
+
+`lib/status-data.ts` defines monitored vendors in two categories:
+- **Infrastructure** — Microsoft Azure, AWS, Twilio, SendGrid, Mailgun, and others
+- **Advertising Platforms** — ad network vendors; statuses are manually maintained via `statusMessage` and `currentStatus` fields
+
+`servicesByCategory` groups services for the UI. `getOverallStatus()` derives a single aggregate status (`operational` | `issues` | `outage` | `maintenance`).
+
+The `/api/vendor-status` route fetches live data from each vendor using two strategies:
+- **RSS feeds** — parsed with `fast-xml-parser`; recent items with error-level titles are treated as incidents
+- **Statuspage JSON API** — fetches `summary.json` from Atlassian Statuspage-based vendors; parses `incidents` and `scheduled_maintenances`
+
+Status types are defined in `types/status.ts` and `types/statuspage-api.ts`.
 
 ## Environment Variables
 
