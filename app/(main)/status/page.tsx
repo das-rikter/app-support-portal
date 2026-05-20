@@ -1,96 +1,99 @@
-// app/(main)/status/page.tsx
-
 "use client";
 
+import { useMemo } from "react";
 import { servicesByCategory } from "@/lib/status-data";
+import { actionBtnCls } from "@/lib/styles";
 import StatusHeader from "@/components/status/StatusHeader";
 import ServiceCard from "@/components/status/ServiceCard";
 import { useVendorStatus } from "@/hooks/useVendorStatus";
 import { RefreshCw } from "lucide-react";
+import type { Service } from "@/types/status";
+import type { VendorStatusResult } from "@/types/statuspage-api";
+
+function CategorySection({
+    title,
+    services,
+    getLiveData,
+}: {
+    title: string;
+    services: Service[];
+    getLiveData: (id: string) => VendorStatusResult | undefined;
+}) {
+    return (
+        <div className="border border-border rounded-2xl bg-card shadow-xs overflow-hidden">
+            <div className="px-5 py-3 border-b border-border">
+                <h2 className="text-sm font-bold text-foreground">{title}</h2>
+            </div>
+            <div className="p-4 bg-muted dark:bg-secondary/20">
+                <div className="grid gap-3 sm:grid-cols-2">
+                    {services.map((service) => (
+                        <ServiceCard key={service.id} service={service} liveData={getLiveData(service.id)} />
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
 
 export default function StatusPage() {
     const { data: liveData, isLoading, isError, dataUpdatedAt, refetch } = useVendorStatus();
 
-    // Helper: find live data for a specific service by ID
-    function getLiveData(serviceId: string) {
-        return liveData?.find((d) => d.serviceId === serviceId);
-    }
+    const liveDataMap = useMemo(
+        () => new Map(liveData?.map((d) => [d.serviceId, d]) ?? []),
+        [liveData]
+    );
+
+    const lastUpdated = dataUpdatedAt > 0
+        ? new Date(dataUpdatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })
+        : null;
 
     return (
-        <div className="mx-auto max-w-4xl py-6">
+        <div className="space-y-4 pt-6 pb-10">
 
-            {/* Page title + manual refresh button */}
-            <div className="mb-6 flex items-start justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                        Platform Status
-                    </h1>
-                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                        Monitor the status of third-party platforms your team depends on.
-                    </p>
+            <div className="border border-border rounded-2xl bg-card shadow-xs overflow-hidden">
+                <div className="flex items-center justify-between px-5 py-3 border-b border-border">
+                    <div>
+                        <h2 className="text-sm font-bold text-foreground">Platform Status</h2>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                            Monitor the status of third-party platforms your team depends on.
+                        </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        {lastUpdated && (
+                            <span className="text-xs text-muted-foreground hidden sm:block">
+                                Updated {lastUpdated} · Auto-refreshes every 5 min
+                            </span>
+                        )}
+                        <button onClick={() => refetch()} disabled={isLoading} className={actionBtnCls}>
+                            <RefreshCw className={`h-3 w-3 ${isLoading ? "animate-spin" : ""}`} />
+                            {isLoading ? "Refreshing..." : "Refresh"}
+                        </button>
+                    </div>
                 </div>
-                <button
-                    onClick={() => refetch()}
-                    disabled={isLoading}
-                    className="flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 shadow-sm hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
-                >
-                    <RefreshCw className={`h-3 w-3 ${isLoading ? "animate-spin" : ""}`} />
-                    {isLoading ? "Refreshing..." : "Refresh"}
-                </button>
+                <div className="px-5 py-5">
+                    <StatusHeader />
+                </div>
             </div>
 
-            {/* Error banner */}
             {isError && (
-                <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400">
+                <div className="rounded-2xl border border-destructive/30 bg-destructive/10 px-5 py-4 text-sm text-destructive">
                     Unable to fetch live vendor statuses. Showing last known data.
                 </div>
             )}
 
-            {/* Overall health banner */}
-            <div className="mb-8">
-                <StatusHeader />
-            </div>
+            <CategorySection
+                title="Infrastructure & Communications"
+                services={servicesByCategory.infrastructure}
+                getLiveData={(id) => liveDataMap.get(id)}
+            />
 
-            {/* Live data timestamp */}
-            {dataUpdatedAt > 0 && (
-                <p className="mb-4 text-xs text-gray-400 dark:text-gray-600">
-                    Live data last fetched: {new Date(dataUpdatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })} · Auto-refreshes every 5 minutes
-                </p>
-            )}
+            <CategorySection
+                title="Advertising Platforms"
+                services={servicesByCategory.advertising}
+                getLiveData={(id) => liveDataMap.get(id)}
+            />
 
-            {/* Infrastructure Services */}
-            <section className="mb-10">
-                <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    Infrastructure & Communications
-                </h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                    {servicesByCategory.infrastructure.map((service) => (
-                        <ServiceCard
-                            key={service.id}
-                            service={service}
-                            liveData={getLiveData(service.id)}
-                        />
-                    ))}
-                </div>
-            </section>
-
-            {/* Advertising Platforms */}
-            <section className="mb-10">
-                <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    Advertising Platforms
-                </h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                    {servicesByCategory.advertising.map((service) => (
-                        <ServiceCard
-                            key={service.id}
-                            service={service}
-                            liveData={getLiveData(service.id)}
-                        />
-                    ))}
-                </div>
-            </section>
-
-            <p className="text-center text-xs text-gray-400 dark:text-gray-600">
+            <p className="text-center text-xs text-muted-foreground">
                 Infrastructure status sourced from official vendor APIs. Ad platform statuses are manually maintained.
             </p>
         </div>

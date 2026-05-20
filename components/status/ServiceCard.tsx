@@ -1,9 +1,7 @@
-// components/status/ServiceCard.tsx
-
-import { ExternalLink, Clock, AlertCircle, Wrench } from "lucide-react";
+import StatusBadge from "@/components/status/StatusBadge";
 import { Service } from "@/types/status";
 import { VendorStatusResult } from "@/types/statuspage-api";
-import StatusBadge from "@/components/status/StatusBadge";
+import { AlertCircle, Clock, ExternalLink, Wrench } from "lucide-react";
 
 type ServiceCardProps = {
     service: Service;
@@ -11,8 +9,7 @@ type ServiceCardProps = {
 };
 
 function formatTime(isoString: string): string {
-    const date = new Date(isoString);
-    return date.toLocaleString("en-US", {
+    return new Date(isoString).toLocaleString("en-US", {
         month: "short",
         day: "numeric",
         hour: "numeric",
@@ -22,7 +19,6 @@ function formatTime(isoString: string): string {
 }
 
 export default function ServiceCard({ service, liveData }: ServiceCardProps) {
-    // Use live status if available, fall back to static
     const currentStatus = liveData?.currentStatus ?? service.currentStatus;
     const lastChecked = liveData?.lastChecked ?? service.lastChecked;
     const hasIncident = (liveData?.activeIncidents?.length ?? 0) > 0;
@@ -31,35 +27,31 @@ export default function ServiceCard({ service, liveData }: ServiceCardProps) {
     const nextMaintenance = liveData?.scheduledMaintenances?.[0];
 
     return (
-        <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md dark:border-gray-700 dark:bg-gray-800">
+        <div className="rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md">
 
-            {/* Top row: name + status badge */}
             <div className="flex items-start justify-between gap-4">
-                <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">
-                    {service.name}
-                </h3>
+                <h3 className="text-base font-semibold text-foreground">{service.name}</h3>
                 <StatusBadge status={currentStatus} size="sm" />
             </div>
 
-            {/* Description */}
-            <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
-                {service.description}
-            </p>
+            <p className="mt-1.5 text-sm text-muted-foreground">{service.description}</p>
 
-            {/* Active incident block */}
             {hasIncident && latestIncident && (
-                <div className="mt-3 rounded-md border border-orange-200 bg-orange-50 p-3 dark:border-orange-800 dark:bg-orange-900/20">
+                <div
+                    className="mt-3 rounded-lg border p-3"
+                    style={{ background: "var(--color-status-suspended-bg)", borderColor: "var(--color-bdr-alert-warning)" }}
+                >
                     <div className="flex items-start gap-2">
-                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-orange-600 dark:text-orange-400" />
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--color-status-suspended)" }} />
                         <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-orange-800 dark:text-orange-300">
+                            <p className="text-sm font-medium" style={{ color: "var(--color-status-suspended)" }}>
                                 {latestIncident.name}
                             </p>
-                            <p className="mt-1 text-xs text-orange-700 dark:text-orange-400 line-clamp-2">
+                            <p className="mt-1 text-xs line-clamp-2" style={{ color: "var(--color-status-suspended)" }}>
                                 {latestIncident.latestUpdate}
                             </p>
                             {latestIncident.affectedComponents.length > 0 && (
-                                <p className="mt-1 text-xs text-orange-600 dark:text-orange-500">
+                                <p className="mt-1 text-xs" style={{ color: "var(--color-status-suspended)" }}>
                                     Affected: {latestIncident.affectedComponents.slice(0, 3).join(", ")}
                                     {latestIncident.affectedComponents.length > 3 && " and more"}
                                 </p>
@@ -68,7 +60,8 @@ export default function ServiceCard({ service, liveData }: ServiceCardProps) {
                                 href={latestIncident.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-orange-700 hover:text-orange-900 dark:text-orange-400 dark:hover:text-orange-200"
+                                className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium hover:opacity-80"
+                                style={{ color: "var(--color-status-suspended)" }}
                             >
                                 View full incident <ExternalLink className="h-3 w-3" />
                             </a>
@@ -77,16 +70,18 @@ export default function ServiceCard({ service, liveData }: ServiceCardProps) {
                 </div>
             )}
 
-            {/* Scheduled maintenance block (only if no active incident) */}
             {!hasIncident && hasMaintenance && nextMaintenance && (
-                <div className="mt-3 rounded-md border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-900/20">
+                <div
+                    className="mt-3 rounded-lg border p-3"
+                    style={{ background: "var(--color-status-in-progress-bg)", borderColor: "var(--color-status-in-progress)" }}
+                >
                     <div className="flex items-start gap-2">
-                        <Wrench className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-                        <div>
-                            <p className="text-sm font-medium text-blue-800 dark:text-blue-300">
+                        <Wrench className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--color-status-in-progress)" }} />
+                        <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium" style={{ color: "var(--color-status-in-progress)" }}>
                                 {nextMaintenance.name}
                             </p>
-                            <p className="mt-0.5 text-xs text-blue-600 dark:text-blue-400">
+                            <p className="mt-0.5 text-xs" style={{ color: "var(--color-status-in-progress)" }}>
                                 Scheduled: {formatTime(nextMaintenance.scheduledFor)}
                             </p>
                         </div>
@@ -94,16 +89,17 @@ export default function ServiceCard({ service, liveData }: ServiceCardProps) {
                 </div>
             )}
 
-            {/* Manual status message fallback (for ad platforms) */}
             {service.statusMessage && !hasIncident && (
-                <p className="mt-2 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300">
+                <p
+                    className="mt-2 rounded-lg px-3 py-2 text-sm"
+                    style={{ background: "var(--color-status-warning-bg)", color: "var(--color-status-warning)" }}
+                >
                     {service.statusMessage}
                 </p>
             )}
 
-            {/* Bottom row */}
             <div className="mt-4 flex items-center justify-between">
-                <span className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Clock className="h-3 w-3" />
                     {liveData ? "Live · " : ""}
                     {formatTime(lastChecked)}
@@ -112,7 +108,7 @@ export default function ServiceCard({ service, liveData }: ServiceCardProps) {
                     href={service.statusPageUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                    className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
                     View status page
                     <ExternalLink className="h-3 w-3" />

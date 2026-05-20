@@ -2,6 +2,7 @@
 
 import type { DayStatus, MonitorGroup } from "@/lib/monitorGroups";
 import { GROUPED_MONITOR_NAMES, MONITOR_GROUPS, getMonitorDisplayName, normalizeMonitorName } from "@/lib/monitorGroups";
+import { actionBtnCls } from "@/lib/styles";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -303,8 +304,7 @@ export default function StatusPage() {
 
   const navBtnCls =
     "h-full w-full flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-25 disabled:cursor-default transition-colors py-3 px-2";
-  const actionBtnCls =
-    "flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 transition-colors disabled:opacity-50";
+
 
   return (
     <div className="space-y-4 pt-6 pb-10">

@@ -13,8 +13,9 @@ export function useVendorStatus() {
     return useQuery({
         queryKey: ["vendor-status"],
         queryFn: fetchVendorStatuses,
-        refetchInterval: 5 * 60 * 1000,  // re-fetch every 5 minutes
-        staleTime: 4 * 60 * 1000,        // consider data stale after 4 minutes
-        retry: 2,                         // retry twice on failure before showing error
+        refetchInterval: 5 * 60 * 1000,
+        staleTime: 4 * 60 * 1000,
+        refetchOnWindowFocus: false,
+        retry: 2,
     });
 }
