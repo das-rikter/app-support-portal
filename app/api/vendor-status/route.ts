@@ -267,7 +267,6 @@ async function fetchJsonVendorStatus(
 } */
 
 export async function GET() {
-    const allServices = services;
     const liveServices = services.filter((s) => s.statusApiUrl || s.rssFeedUrls?.length);
 
     //console.log("ALL SERVICES:", allServices.map((s) => ({ id: s.id, hasApiUrl: !!s.statusApiUrl, hasRssUrls: !!s.rssFeedUrls })));

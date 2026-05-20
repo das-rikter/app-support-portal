@@ -6,6 +6,7 @@ export function useBugMetrics(bugs: Bug[]): BugMetrics {
     if (!bugs.length) {
       return { total: 0, active: 0, backlog: 0, avgAge: 0, maxAge: 0, highPrio: 0, blocked: 0, projCount: 0 };
     }
+    // eslint-disable-next-line react-hooks/purity
     const now = Date.now();
     const ages = bugs.map((b) => {
       const d = new Date(b.created);

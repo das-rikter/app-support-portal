@@ -1,4 +1,5 @@
 import { SidebarToggle } from "@/components/layout/SidebarToggle";
+import Image from "next/image";
 import Link from "next/link";
 
 export function AppHeader() {
@@ -8,9 +9,11 @@ export function AppHeader() {
         <div className="flex items-center gap-2">
           <SidebarToggle />
           <Link href="/" aria-label="Home">
-            <img
+            <Image
               src="/das-logo.svg"
               alt="DAS Technology"
+              width={160}
+              height={40}
               className="h-10 w-auto pl-4"
             />
           </Link>
