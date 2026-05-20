@@ -130,6 +130,82 @@ export const JiraSearchResultSchema = z.object({
 
 export type JiraSearchResult = z.infer<typeof JiraSearchResultSchema>;
 
+// --- DB-backed Incident (PostgreSQL) ---
+
+export const DbIncidentSchema = z.object({
+  id: z.number(),
+  product: z.string(),
+  function: z.string(),
+  owner: z.string(),
+  lead: z.string(),
+  severity: z.enum(["P1", "P2", "P3", "P4"]),
+  title: z.string(),
+  date: z.string(),
+  startTime: z.string(),
+  closeDate: z.string(),
+  closeTime: z.string(),
+  resolutionDate: z.string(),
+  resolutionTime: z.string(),
+  downtime: z.number().int(),
+  alerted: z.boolean(),
+  alertSrc: z.string(),
+  cause: z.string(),
+  dasCaused: z.boolean(),
+});
+
+export type DbIncident = z.infer<typeof DbIncidentSchema>;
+
+const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const timePattern = /^\d{1,2}:\d{2}(:\d{2})?(\s?(AM|PM))?$/i;
+const durationPattern = /^\d+:\d{2}$/;
+
+const optionalDate = z.string().refine((v) => !v || datePattern.test(v), {
+  message: "Must be YYYY-MM-DD or empty",
+}).default("");
+const optionalTime = z.string().refine((v) => !v || timePattern.test(v), {
+  message: "Must be a valid time or empty",
+}).default("");
+const optionalDuration = z.string().refine((v) => !v || durationPattern.test(v), {
+  message: "Must be H:MM format or empty",
+}).default("");
+
+export const IncidentFormSchema = z.object({
+  product: z.string().min(1, "Product is required"),
+  function: z.string().default(""),
+  owner: z.string().default(""),
+  lead: z.string().default(""),
+  severity: z.enum(["P1", "P2", "P3", "P4"]),
+  title: z.string().min(1, "Title is required"),
+  date: z.string().regex(datePattern, "Date must be YYYY-MM-DD"),
+  startTime: optionalTime,
+  closeDate: optionalDate,
+  closeTime: optionalTime,
+  resolutionDate: optionalDate,
+  resolutionTime: optionalTime,
+  downtime: optionalDuration,
+  alerted: z.boolean().default(false),
+  alertSrc: z.string().default(""),
+  cause: z.string().default(""),
+  dasCaused: z.boolean().default(false),
+});
+
+export type IncidentForm = z.infer<typeof IncidentFormSchema>;
+
+// --- User ---
+
+export const UserSchema = z.object({
+  id: z.number(),
+  email: z.string().email(),
+  name: z.string(),
+  role: z.enum(["Admin", "Viewer"]),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type AppUser = z.infer<typeof UserSchema>;
+
+// --- Jira ---
+
 export const JiraProjectSchema = z.object({
   id: z.string(),
   key: z.string(),
