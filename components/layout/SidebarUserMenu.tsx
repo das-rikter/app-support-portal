@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { LogOut, Moon, Sun } from 'lucide-react';
 import { signOut } from 'next-auth/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 interface Props {
   name: string;
@@ -18,11 +18,9 @@ interface Props {
 }
 
 export function SidebarUserMenu({ name, email, initials }: Props) {
-  const [dark, setDark] = useState(false);
-
-  useEffect(() => {
-    setDark(document.documentElement.classList.contains('dark'));
-  }, []);
+  const [dark, setDark] = useState(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
 
   function toggleDark() {
     const next = !dark;

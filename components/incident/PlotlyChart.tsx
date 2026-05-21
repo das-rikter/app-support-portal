@@ -37,7 +37,7 @@ function resolvePlotlyObject<T>(value: T): T {
 
 export function PlotlyChart({ data, layout, className }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const plotlyRef = useRef<any>(null);
+  const plotlyRef = useRef<{ react: (el: HTMLElement, data: object[], layout: object, config?: object) => void } | null>(null);
 
   useEffect(() => {
     if (!ref.current) return;

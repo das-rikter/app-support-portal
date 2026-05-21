@@ -4,7 +4,8 @@ An internal support portal for monitoring application uptime, tracking incidents
 
 ## Features
 
-- **Status Dashboard** — Live Better Stack uptime monitoring across 8 product groups, auto-refreshes every 60 seconds
+- **Home — Internal Status Dashboard** — Live Better Stack uptime monitoring across 8 product groups with 7-day history grid, auto-refreshes every 60 seconds
+- **Partner Status** — Live third-party vendor status for infrastructure (Azure, AWS, Twilio, SendGrid, Mailgun) and advertising platforms; pulls from vendor RSS feeds and Statuspage APIs, auto-refreshes every 5 minutes
 - **Incident Tracking** — Full CRUD incident management with Admin/Viewer role enforcement
 - **Weekly Bug Report** — Jira-integrated bug report view with metrics and filtering
 - **User Management** — Admin-only user role assignment and account management
@@ -68,6 +69,8 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 | `LOG_LEVEL` | Pino log level (`info` recommended for production) |
 | `LOG_TO_FILE` | Enable file logging to `logs/` |
 
+> The Partner Status page requires no additional credentials — it fetches from public vendor RSS feeds and Statuspage APIs.
+
 ## Scripts
 
 ```bash
@@ -78,14 +81,14 @@ npm run lint         # Run ESLint
 npm run db:generate  # Generate Drizzle schema migrations
 npm run db:migrate   # Run pending database migrations
 npm run db:studio    # Launch Drizzle Studio (database browser)
-npm run db:seed      # Seed database with initial incident data
+npm run db:seed      # Seed database with initial incident data (62 incidents)
 ```
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
-| Framework | Next.js (App Router) |
+| Framework | Next.js 16 (App Router) |
 | Auth | NextAuth v5 + Microsoft Entra ID |
 | Database | PostgreSQL + Drizzle ORM |
 | Data fetching | TanStack React Query |
@@ -93,6 +96,7 @@ npm run db:seed      # Seed database with initial incident data
 | UI | shadcn/ui (Radix UI) + Tailwind CSS v4 |
 | Validation | Zod |
 | Logging | Pino |
+| XML parsing | fast-xml-parser (vendor RSS feeds) |
 
 ## Roles
 

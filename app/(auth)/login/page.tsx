@@ -1,4 +1,5 @@
 import { SignInButton } from "@/components/auth/SignInButton";
+import Image from "next/image";
 
 export default function LoginPage() {
   return (
@@ -6,9 +7,11 @@ export default function LoginPage() {
       <div className="w-full max-w-sm space-y-8">
         {/* Logo */}
         <div className="flex justify-center">
-          <img
+          <Image
             src="/das-logo.png"
             alt="DAS Technology"
+            width={200}
+            height={60}
           />
         </div>
 

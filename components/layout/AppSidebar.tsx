@@ -1,13 +1,15 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { AlertTriangle, Bug, Home, Settings2, Users } from "lucide-react";
+import { Activity, AlertTriangle, Bug, Home, Settings2, Users } from "lucide-react";
 import { useSession } from "next-auth/react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const baseNavItems = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/status", label: "Partner Status", icon: Activity },
   { href: "/weekly-bug-report", label: "Weekly Bug Report", icon: Bug },
   { href: "/incident-tracking", label: "Incident Tracking", icon: AlertTriangle },
 ];
@@ -32,7 +34,7 @@ export function AppSidebar({ userPanel }: { userPanel?: React.ReactNode }) {
     >
       <div className="flex h-16 items-center px-4 pt-6 mb-5">
         <Link href="/">
-          <img src="/das-logo.svg" alt="DAS Technology" loading="eager" width={160} height={48} className="w-full h-auto object-contain object-left" />
+          <Image src="/das-logo.svg" alt="DAS Technology" width={160} height={48} className="w-full h-auto object-contain object-left" />
         </Link>
       </div>
       <nav className="flex flex-col gap-1 p-2 pt-4 flex-1">
