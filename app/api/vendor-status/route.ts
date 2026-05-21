@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { services } from "@/lib/status-data";
 import { XMLParser } from "fast-xml-parser";
+import { fetchGoogleMcStatus } from "@/lib/googleStatusParser";
 import {
     StatuspageSummary,
     VendorStatusResult,
@@ -274,6 +275,18 @@ export async function GET() {
 
     const results = await Promise.all(
         liveServices.map((s) => {
+
+            // Google Merchant Center uses a custom JSON history format,
+            // not the standard Statuspage shape — route to its own parser
+            // Route both Google services to the shared parser
+            if (s.id === "google-merchant-center" || s.id === "google-ads") {
+                return fetchGoogleMcStatus(
+                    s.id,
+                    s.statusApiUrl!,
+                    s.statusPageUrl
+                );
+            }
+
             if (s.rssFeedUrls && s.rssFeedUrls.length > 0) {
                 //  console.log("→ RSS (rssFeedUrls):", s.id, s.rssFeedUrls) - used to debug response from service;
                 return fetchRssVendorStatus(s.id, s.rssFeedUrls);

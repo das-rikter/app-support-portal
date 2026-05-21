@@ -75,12 +75,22 @@ export const services: Service[] = [
         lastChecked: new Date().toISOString(),
     },
     {
-        id: "google-ads",
-        name: "Google Ads / Merchant Center",
+        id: "google-merchant-center",
+        name: "Google Merchant Center",
         category: "advertising",
-        description: "Shopping campaigns and Google Merchant Center feed",
-        statusPageUrl: "https://ads.google.com/status/publisher/en/",
-        // No public status RSS feed available — manually maintained
+        description: "Product catalog, feed ingestion, and Content API for Shopping",
+        statusPageUrl: "https://merchants.google.com/status/",
+        statusApiUrl: "https://merchants.google.com/status/incidents.json",
+        currentStatus: "operational",
+        lastChecked: new Date().toISOString(),
+    },
+    {
+        id: "google-ads",
+        name: "Google Ads",
+        category: "advertising",
+        description: "Shopping campaign serving and paid search",
+        statusPageUrl: "https://ads.google.com/status/publisher/",
+        statusApiUrl: "https://ads.google.com/status/publisher/incidents.json",  // ← swap to this
         currentStatus: "operational",
         lastChecked: new Date().toISOString(),
     },
