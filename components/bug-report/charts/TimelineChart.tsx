@@ -1,5 +1,6 @@
 'use client';
 
+import { usePrintResize } from '@/hooks/usePrintResize';
 import { useBugReportStore } from '@/store/useBugReportStore';
 import { Chart } from 'chart.js/auto';
 import { useEffect, useMemo, useRef } from 'react';
@@ -12,6 +13,8 @@ export function TimelineChart() {
   const bugs = useBugReportStore((s) => s.bugs);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<Chart | null>(null);
+
+  usePrintResize(chartRef);
 
   const { labels, counts } = useMemo(() => {
     const monthly: Record<string, number> = {};
@@ -85,7 +88,7 @@ export function TimelineChart() {
             Monthly volume of new bugs created - full historical record
           </span>
         </div>
-        <div className="relative" style={{ height: 240 }}>
+        <div className="relative chart-canvas" style={{ height: 240 }}>
           <canvas ref={canvasRef} />
         </div>
       </div>

@@ -5,6 +5,7 @@ import { AgeCharts } from '@/components/bug-report/charts/AgeCharts';
 import { BugsByProjectChart } from '@/components/bug-report/charts/BugsByProjectChart';
 import { PriorityCharts } from '@/components/bug-report/charts/PriorityCharts';
 import { TimelineChart } from '@/components/bug-report/charts/TimelineChart';
+import { Chart } from 'chart.js/auto';
 import { KpiSection } from '@/components/bug-report/kpis/KpiSection';
 import { LeadSection } from '@/components/bug-report/leads/LeadSection';
 import { OpenBugsTable } from '@/components/bug-report/tables/OpenBugsTable';
@@ -83,11 +84,36 @@ const getWeekRange = (date: Date): { start: string; end: string } => {
 
 const { start, end } = getWeekRange(getDayFromLastWeek());
 
-const printPage = (customName: string) => {
+const raf = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+const printPage = async (customName: string) => {
   const originalTitle = document.title;
   document.title = customName;
+
+  // Switch 2-column chart grids to single-column before printing so charts
+  // resize to the full print width rather than staying at half-page width.
+  const grids = document.querySelectorAll<HTMLElement>('[data-print-grid]');
+  grids.forEach(g => { g.style.gridTemplateColumns = '1fr'; });
+
+  // Two frames: first for layout reflow, second for ResizeObserver callbacks.
+  await raf(); await raf();
+
+  // Belt-and-suspenders: explicitly resize every chart canvas.
+  document.querySelectorAll('canvas').forEach(canvas => {
+    Chart.getChart(canvas as HTMLCanvasElement)?.resize();
+  });
+
+  // One more frame so chart redraws flush before the print snapshot.
+  await raf();
+
+  const restore = () => {
+    grids.forEach(g => { g.style.gridTemplateColumns = ''; });
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restore);
+  };
+  window.addEventListener('afterprint', restore);
+
   window.print();
-  document.title = originalTitle;
 };
 
 const LoadingSkeleton = () => (

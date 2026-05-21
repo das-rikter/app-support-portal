@@ -59,7 +59,8 @@
       "Bash(Find-Item -Path \"c:\\\\git\\\\app-support-portal\\\\db\" -Include \"*.ts\")",
       "Bash(Remove-Item \"c:/git/app-support-portal/middleware.ts\")",
       "Bash(npx shadcn@latest add calendar popover --yes)",
-      "PowerShell(Get-ChildItem -Path \"c:\\\\git\\\\app-support-portal\" -Force | Select-Object Name, @{Name=\"Type\";Expression={if\\($_.PSIsContainer\\){\"Directory\"}else{\"File\"}}} | Format-Table -AutoSize)"
+      "PowerShell(Get-ChildItem -Path \"c:\\\\git\\\\app-support-portal\" -Force | Select-Object Name, @{Name=\"Type\";Expression={if\\($_.PSIsContainer\\){\"Directory\"}else{\"File\"}}} | Format-Table -AutoSize)",
+      "Bash(node -e \"const {XMLParser} = require\\('fast-xml-parser'\\); const p = new XMLParser\\({ignoreAttributes:false}\\); console.log\\(JSON.stringify\\(p.options ?? p, null, 2\\)\\)\")"
     ],
     "additionalDirectories": [
       "c:\\git\\app-support-portal\\app\\api\\incidents"
