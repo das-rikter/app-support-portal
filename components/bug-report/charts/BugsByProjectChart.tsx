@@ -2,6 +2,7 @@
 
 import { Chart } from 'chart.js/auto';
 import { useEffect, useMemo, useRef } from 'react';
+import { usePrintResize } from '@/hooks/usePrintResize';
 import { useBugReportStore } from '@/store/useBugReportStore';
 import { getProductPalette } from '@/lib/chartUtils';
 
@@ -11,6 +12,8 @@ export function BugsByProjectChart() {
   const bugs = useBugReportStore((s) => s.bugs);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef  = useRef<Chart | null>(null);
+
+  usePrintResize(chartRef);
 
   const { labels, counts } = useMemo(() => {
     const projMap: Record<string, number> = {};
@@ -77,7 +80,7 @@ export function BugsByProjectChart() {
             Total open bug count per Jira project, sorted by volume
           </span>
         </div>
-        <div className="relative" style={{ height: 300 }}>
+        <div className="relative chart-canvas print:break-inside-avoid" style={{ height: 300 }}>
           <canvas ref={canvasRef} />
         </div>
       </div>

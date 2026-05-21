@@ -1,6 +1,7 @@
 'use client';
 
 import { axisDefaults, getProductPalette, tickDefaults } from '@/lib/chartUtils';
+import { usePrintResize } from '@/hooks/usePrintResize';
 import { useBugReportStore } from '@/store/useBugReportStore';
 import type { Bug } from '@/types/bug-report';
 import { Chart } from 'chart.js/auto';
@@ -19,6 +20,8 @@ export function AgeCharts() {
   const avgRef = useRef<HTMLCanvasElement>(null);
   const distChart = useRef<Chart | null>(null);
   const avgChart = useRef<Chart | null>(null);
+
+  usePrintResize(distChart, avgChart);
 
   const { ageBuckets, avgAgeData } = useMemo(() => {
     const projMap: Record<string, number> = {};
@@ -126,22 +129,22 @@ export function AgeCharts() {
   return (
     <section id="section-age" className="scroll-mt-14 flex flex-col gap-4 print:break-before-page">
       <div className={SECTION_LABEL}>Age Analysis</div>
-      <div className="grid grid-cols-2 gap-5 max-[900px]:grid-cols-1">
-        <div className="bg-card rounded-xl border border-border shadow-xs p-6 flex flex-col gap-4">
+      <div data-print-grid className="grid grid-cols-2 gap-5 max-[900px]:grid-cols-1 print:grid-cols-1">
+        <div className="bg-card rounded-xl border border-border shadow-xs p-6 flex flex-col gap-4 print:break-inside-avoid">
           <div className="flex flex-col gap-1">
             <h2 className="font-sans text-base font-bold">Bug Age Distribution</h2>
             <span className="text-xs text-muted-foreground">How long open bugs have been sitting</span>
           </div>
-          <div className="relative" style={{ height: 240 }}>
+          <div className="relative chart-canvas" style={{ height: 240 }}>
             <canvas ref={distRef} />
           </div>
         </div>
-        <div className="bg-card rounded-xl border border-border shadow-xs p-6 flex flex-col gap-4">
+        <div className="bg-card rounded-xl border border-border shadow-xs p-6 flex flex-col gap-4 print:break-inside-avoid">
           <div className="flex flex-col gap-1">
             <h2 className="font-sans text-base font-bold">Average Bug Age by Project</h2>
             <span className="text-xs text-muted-foreground">Days since creation - red indicates critical aging</span>
           </div>
-          <div className="relative" style={{ height: 240 }}>
+          <div className="relative chart-canvas" style={{ height: 240 }}>
             <canvas ref={avgRef} />
           </div>
         </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { PRIORITY_COLORS, PRIORITY_ORDER, axisDefaults, tickDefaults } from '@/lib/chartUtils';
+import { usePrintResize } from '@/hooks/usePrintResize';
 import { useBugReportStore } from '@/store/useBugReportStore';
 import { Chart } from 'chart.js/auto';
 import { useEffect, useMemo, useRef } from 'react';
@@ -16,6 +17,8 @@ export function PriorityCharts() {
   const stackedRef = useRef<HTMLCanvasElement>(null);
   const donutChart = useRef<Chart | null>(null);
   const stackedChart = useRef<Chart | null>(null);
+
+  usePrintResize(donutChart, stackedChart);
 
   const { prioLabels, prioCounts, projShort, projPrio } = useMemo(() => {
     const projMap: Record<string, number> = {};
@@ -112,8 +115,8 @@ export function PriorityCharts() {
   return (
     <section id="section-priority" className="scroll-mt-14 flex flex-col gap-4 print:break-before-page">
       <div className={SECTION_LABEL}>Priority</div>
-      <div className="grid grid-cols-2 gap-5 max-[900px]:grid-cols-1">
-        <div className="bg-card rounded-xl border border-border shadow-xs p-6 flex flex-col gap-4">
+      <div data-print-grid className="grid grid-cols-2 gap-5 max-[900px]:grid-cols-1 print:grid-cols-1">
+        <div className="bg-card rounded-xl border border-border shadow-xs p-6 flex flex-col gap-4 print:max-w-sm print:mx-auto print:w-full print:break-inside-avoid">
           <div className="flex flex-col gap-1">
             <h2 className="font-sans text-base font-bold">Priority Breakdown</h2>
             <span className="text-xs text-muted-foreground">Distribution across all projects</span>
@@ -134,12 +137,12 @@ export function PriorityCharts() {
             ))}
           </div>
         </div>
-        <div className="bg-card rounded-xl border border-border shadow-xs p-6 flex flex-col gap-4">
+        <div className="bg-card rounded-xl border border-border shadow-xs p-6 flex flex-col gap-4 print:break-inside-avoid">
           <div className="flex flex-col gap-1">
             <h2 className="font-sans text-base font-bold">Priority by Project</h2>
             <span className="text-xs text-muted-foreground">Stacked breakdown of priority per project</span>
           </div>
-          <div className="relative" style={{ height: 280 }}>
+          <div className="relative chart-canvas" style={{ height: 280 }}>
             <canvas ref={stackedRef} />
           </div>
         </div>

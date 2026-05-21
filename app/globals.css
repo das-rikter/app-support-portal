@@ -466,6 +466,11 @@
     break-inside: avoid;
   }
 
+  /* ---- Chart canvas containers — taller at full print width ---- */
+  .chart-canvas {
+    height: 300px !important;
+  }
+
   @page {
     size: A4 landscape;
     margin: 14mm 12mm;
