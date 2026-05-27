@@ -305,6 +305,7 @@ function processJobStatus(
       avgDurationExceeded,
       todayExecution,
       typicalStartMinuteOfDay,
+      recentExecutions: execs.filter((e) => e.status !== RUNNING_STATUS).slice(0, 15),
     });
   }
 

@@ -1,4 +1,4 @@
-import type { JobStats, DaySparkDot } from "@/types/cdxp-job-status";
+import type { DaySparkDot, JobStats } from "@/types/cdxp-job-status";
 
 const STATUS_LABELS: Record<number, string> = {
   1: "Created",
@@ -52,8 +52,8 @@ function Sparkline({ dots }: { dots: DaySparkDot[] }) {
           dot.status === "success"
             ? "bg-emerald-500"
             : dot.status === "failed"
-            ? "bg-red-500"
-            : "bg-muted-foreground/20";
+              ? "bg-red-500"
+              : "bg-muted-foreground/20";
         return (
           <span
             key={dot.date}
@@ -68,31 +68,46 @@ function Sparkline({ dots }: { dots: DaySparkDot[] }) {
 
 interface Props {
   job: JobStats;
+  onSelect: (job: JobStats) => void;
 }
 
-export function JobCard({ job }: Props) {
+export function JobCard({ job, onSelect }: Props) {
   const borderColor =
     job.health === "red"
       ? "border-red-400/60"
       : job.health === "yellow"
-      ? "border-yellow-400/60"
-      : "border-border";
+        ? "border-yellow-400/60"
+        : "border-border";
 
   const lastStatus = job.lastExecution ? STATUS_LABELS[job.lastExecution.status] ?? "Unknown" : "No runs";
 
   return (
-    <div className={`rounded-xl border ${borderColor} bg-card shadow-xs overflow-hidden`}>
-      <div className="flex items-center gap-2.5 px-4 py-3 border-b border-border bg-muted/30">
+    <div
+      className={`rounded-xl border ${borderColor} bg-card shadow-xs overflow-hidden cursor-pointer hover:shadow-md transition-shadow group`}
+      onClick={() => onSelect(job)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => e.key === "Enter" && onSelect(job)}
+      aria-label={`View details for ${job.project}`}
+    >
+      <div className="flex items-center gap-2.5 px-4 py-3 border-b border-border bg-muted/30 group-hover:bg-muted/50 transition-colors">
         <HealthDot health={job.health} />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground truncate">{job.project}</p>
           <p className="text-xs text-muted-foreground truncate">{job.folder}</p>
         </div>
         {job.isCurrentlyRunning && (
-          <span className="text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30 rounded-full px-2 py-0.5 shrink-0">
+          <span
+            className="inline-flex items-center gap-1 text-xs font-medium rounded-full px-2 py-0.5 shrink-0"
+            style={{ color: "var(--color-status-in-progress)", background: "var(--color-status-in-progress-bg)" }}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
             Running
           </span>
         )}
+        <span className="text-[10px] text-muted-foreground/50 group-hover:text-muted-foreground transition-colors shrink-0">
+          Details →
+        </span>
       </div>
 
       <div className="px-4 py-3 space-y-3">
@@ -102,13 +117,19 @@ export function JobCard({ job }: Props) {
           <span className="text-foreground font-medium">{fmtTime(job.lastExecution?.start_time ?? null)}</span>
           <span className="text-muted-foreground">Status</span>
           <span
-            className={`font-medium ${
-              lastStatus === "Succeeded" || lastStatus === "Completed"
-                ? "text-emerald-600 dark:text-emerald-400"
-                : lastStatus === "Running"
-                ? "text-blue-600 dark:text-blue-400"
-                : "text-red-600 dark:text-red-400"
-            }`}
+            className="font-medium"
+            style={{
+              color:
+                lastStatus === "Succeeded" || lastStatus === "Completed"
+                  ? "var(--color-status-success)"
+                  : lastStatus === "Running"
+                    ? "var(--color-status-in-progress)"
+                    : lastStatus === "Cancelled"
+                      ? "var(--color-status-suspended)"
+                      : lastStatus === "No runs"
+                        ? "var(--color-status-unknown)"
+                        : "var(--color-status-error)",
+            }}
           >
             {lastStatus}
           </span>
@@ -131,13 +152,12 @@ export function JobCard({ job }: Props) {
           <div className="rounded-md bg-muted/50 px-2 py-1.5">
             <p className="text-xs text-muted-foreground">Success %</p>
             <p
-              className={`text-sm font-semibold tabular-nums ${
-                job.successRate >= 90
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : job.successRate >= 70
+              className={`text-sm font-semibold tabular-nums ${job.successRate >= 90
+                ? "text-emerald-600 dark:text-emerald-400"
+                : job.successRate >= 70
                   ? "text-yellow-600 dark:text-yellow-400"
                   : "text-red-600 dark:text-red-400"
-              }`}
+                }`}
             >
               {job.successRate}%
             </p>
@@ -150,9 +170,9 @@ export function JobCard({ job }: Props) {
 
         {/* Error message if last run failed */}
         {job.lastRunErrors.length > 0 && (
-          <div className="rounded-md bg-red-50 dark:bg-red-900/15 border border-red-200 dark:border-red-800/40 px-3 py-2">
-            <p className="text-xs font-medium text-red-700 dark:text-red-400 mb-1">Last error</p>
-            <p className="text-xs text-red-700 dark:text-red-300 break-words line-clamp-3">
+          <div className="rounded-md px-3 py-2">
+            <p className="text-xs font-medium text-red-900 dark:text-red-400 mb-1">Last error</p>
+            <p className="text-xs text-red-900 dark:text-red-300 wrap-break-word line-clamp-3">
               {job.lastRunErrors[0].message}
             </p>
           </div>

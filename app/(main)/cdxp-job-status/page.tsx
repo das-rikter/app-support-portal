@@ -1,15 +1,19 @@
 "use client";
 
-import { JobCard } from "@/components/cdxp-job-status/JobCard";
 import { DailyTimeline } from "@/components/cdxp-job-status/DailyTimeline";
+import { JobCard } from "@/components/cdxp-job-status/JobCard";
+import { JobDetailDrawer } from "@/components/cdxp-job-status/JobDetailDrawer";
 import { RunningJobsPanel } from "@/components/cdxp-job-status/RunningJobsPanel";
 import { SummaryBar } from "@/components/cdxp-job-status/SummaryBar";
 import { useCdxpJobStatus } from "@/hooks/useCdxpJobStatus";
 import { actionBtnCls } from "@/lib/styles";
+import type { JobStats } from "@/types/cdxp-job-status";
 import { RefreshCw, ServerCog } from "lucide-react";
+import { useState } from "react";
 
 export default function CdxpJobStatusPage() {
   const { data, isLoading, isError, error, dataUpdatedAt, refetch } = useCdxpJobStatus();
+  const [selectedJob, setSelectedJob] = useState<JobStats | null>(null);
 
   const lastUpdated = dataUpdatedAt > 0
     ? new Date(dataUpdatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })
@@ -25,7 +29,7 @@ export default function CdxpJobStatusPage() {
             <div>
               <h1 className="text-sm font-bold text-foreground">CDXP Job Status</h1>
               <p className="text-xs text-muted-foreground mt-0.5">
-                automatically refreshes every 5 min
+                auto-refreshes every 5 min · click any job for details
               </p>
             </div>
           </div>
@@ -70,7 +74,7 @@ export default function CdxpJobStatusPage() {
         {isLoading && !data && (
           <div className="px-5 py-8 flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <RefreshCw className="h-4 w-4 animate-spin" />
-            Connecting to SSISDB…
+            Connecting to CDXP…
           </div>
         )}
       </div>
@@ -78,7 +82,7 @@ export default function CdxpJobStatusPage() {
       {isError && (
         <div className="rounded-2xl border border-destructive/30 bg-destructive/10 px-5 py-4 text-sm text-destructive">
           <span className="font-semibold">Connection error: </span>
-          {error instanceof Error ? error.message : "Unable to reach SSISDB."}
+          {error instanceof Error ? error.message : "Unable to reach the job database."}
         </div>
       )}
 
@@ -87,32 +91,30 @@ export default function CdxpJobStatusPage() {
           {/* Currently running jobs */}
           <RunningJobsPanel jobs={data.runningJobs} />
 
-          {/* Daily Gantt timeline */}
-          <DailyTimeline jobs={data.jobs} />
+          {/* Daily Gantt timeline — click a row to open details */}
+          <DailyTimeline jobs={data.jobs} onSelectJob={setSelectedJob} />
 
-          {/* Per-job cards */}
+          {/* Per-job cards — click a card to open details */}
           <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
             <div className="px-5 py-3 border-b border-border">
               <h2 className="text-sm font-bold text-foreground">Job Status</h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {data.jobs.length} distinct job{data.jobs.length !== 1 ? "s" : ""} · 30-day window
+                {data.jobs.length} distinct job{data.jobs.length !== 1 ? "s" : ""} · 30-day window · click a card to view details
               </p>
             </div>
             <div className="p-4 bg-muted/20 dark:bg-secondary/10">
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {data.jobs.map((job) => (
-                  <JobCard key={job.jobKey} job={job} />
+                  <JobCard key={job.jobKey} job={job} onSelect={setSelectedJob} />
                 ))}
               </div>
             </div>
           </div>
-
-          {/* Footer */}
-          <p className="text-center text-xs text-muted-foreground">
-            Static snapshot — data reflects the moment the page loaded. Click Refresh to re-query.
-          </p>
         </>
       )}
+
+      {/* Job detail drawer — renders portal, open when selectedJob is set */}
+      <JobDetailDrawer job={selectedJob} onClose={() => setSelectedJob(null)} />
     </div>
   );
 }

@@ -44,6 +44,7 @@ export interface JobStats {
   avgDurationExceeded: boolean;
   todayExecution: SsisExecution | null;
   typicalStartMinuteOfDay: number | null;
+  recentExecutions: SsisExecution[];
 }
 
 export interface RunningJob {
