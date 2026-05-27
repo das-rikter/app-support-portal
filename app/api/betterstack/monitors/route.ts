@@ -1,25 +1,28 @@
 import { auth } from "@/lib/auth";
 import logger from "@/lib/logger";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
 const log = logger.child({ route: "betterstack/monitors" });
 
-interface BetterStackMonitor {
-  id: string;
-  attributes: {
-    url: string;
-    pronounceable_name: string;
-    status: string;
-    last_checked_at: string | null;
-    availability: string;
-    check_frequency: number;
-  };
-}
+const BetterStackMonitorSchema = z.object({
+  id: z.string(),
+  attributes: z.object({
+    url: z.string().catch(""),
+    pronounceable_name: z.string(),
+    status: z.string(),
+    last_checked_at: z.string().nullable().catch(null),
+    availability: z.string().catch("0"),
+    check_frequency: z.number().catch(0),
+  }),
+});
 
-interface BetterStackResponse {
-  data: BetterStackMonitor[];
-  pagination?: { next?: string | null };
-}
+const BetterStackResponseSchema = z.object({
+  data: z.array(BetterStackMonitorSchema).catch([]),
+  pagination: z.object({ next: z.string().nullable().optional() }).optional(),
+});
+
+type BetterStackMonitor = z.infer<typeof BetterStackMonitorSchema>;
 
 const MAX_PAGES = 20;
 
@@ -36,10 +39,13 @@ async function fetchAllMonitors(apiKey: string): Promise<BetterStackMonitor[]> {
     if (!res.ok) {
       throw new Error(`Better Stack API error ${res.status}: ${res.statusText}`);
     }
-    const body: BetterStackResponse = await res.json();
-    all.push(...body.data);
+    const parsed = BetterStackResponseSchema.safeParse(await res.json());
+    if (!parsed.success) {
+      throw new Error("Unexpected response shape from Better Stack API");
+    }
+    all.push(...parsed.data.data);
     pages++;
-    url = body.pagination?.next ?? null;
+    url = parsed.data.pagination?.next ?? null;
   }
 
   return all;

@@ -1,39 +1,46 @@
-import * as sql from "mssql";
 import type {
-  SsisExecution,
-  SsisErrorMessage,
-  JobStats,
-  RunningJob,
-  RecentFailure,
+  CdxpJobStatusResponse,
   DaySparkDot,
   JobHealth,
-  CdxpJobStatusResponse,
+  JobStats,
+  RecentFailure,
+  RunningJob,
+  SsisErrorMessage,
+  SsisExecution,
 } from "@/types/cdxp-job-status";
+import * as sql from "mssql";
 
-const poolConfig: sql.config = {
-  server: process.env.SSISDB_SERVER ?? "etl01.db.3birdsmarketing.com",
-  database: process.env.SSISDB_DATABASE ?? "SSISDB",
-  user: process.env.SSISDB_USER ?? "helium",
-  password: process.env.SSISDB_PASSWORD ?? "heliumpw",
-  options: {
-    trustServerCertificate: true,
-    encrypt: true,
-  },
-  pool: {
-    max: 5,
-    min: 0,
-    idleTimeoutMillis: 30000,
-  },
-};
+function getPoolConfig(): sql.config {
+  const server = process.env.SSISDB_SERVER;
+  const user = process.env.SSISDB_USER;
+  const password = process.env.SSISDB_PASSWORD;
+  if (!server || !user || !password) {
+    throw new Error("SSISDB_SERVER, SSISDB_USER, and SSISDB_PASSWORD environment variables must be set");
+  }
+  return {
+    server,
+    database: process.env.SSISDB_DATABASE ?? "SSISDB",
+    user,
+    password,
+    options: {
+      trustServerCertificate: true,
+      encrypt: true,
+    },
+    pool: {
+      max: 20,
+      min: 0,
+      idleTimeoutMillis: 30000,
+    },
+  };
+}
 
 declare global {
-  // eslint-disable-next-line no-var
   var _ssisPool: sql.ConnectionPool | undefined;
 }
 
 async function getPool(): Promise<sql.ConnectionPool> {
   if (!global._ssisPool || !global._ssisPool.connected) {
-    global._ssisPool = await new sql.ConnectionPool(poolConfig).connect();
+    global._ssisPool = await new sql.ConnectionPool(getPoolConfig()).connect();
   }
   return global._ssisPool;
 }
@@ -229,7 +236,6 @@ function processJobStatus(
     });
     const sevenDayFinished = sevenDayExecs.filter((e) => e.status !== RUNNING_STATUS);
     const sevenDayFail = sevenDayFinished.filter((e) => FAILED_STATUSES.has(e.status)).length;
-    const sevenDaySuccess = sevenDayFinished.filter((e) => SUCCESS_STATUSES.has(e.status)).length;
 
     // Sparkline dots
     const sevenDayDots: DaySparkDot[] = sevenDayLabels.map((date) => {
