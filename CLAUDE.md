@@ -34,6 +34,7 @@ This is a Next.js App Router application using route groups:
 | `/status` | Partner Status dashboard — live third-party vendor status (infrastructure + ad platforms); fetches from `/api/vendor-status`, auto-refreshes every 5 min |
 | `/incident-tracking` | Incident list with filtering; Admin sees Add/Edit/Delete, Viewer is read-only |
 | `/weekly-bug-report` | Weekly bug report view with Jira integration |
+| `/cdxp-job-status` | CDXP SSIS job health dashboard — queries etl01/SSISDB via `mssql`, shows per-job cards with sparklines, running jobs, and recent failures; auto-refreshes every 5 min |
 | `/admin/users` | User management: role change, delete (Admin only) |
 | `/admin/incident-management` | Full incident CRUD table (Admin only) |
 
@@ -76,6 +77,7 @@ The `QueryProvider` is set up in `components/providers/QueryProvider.tsx`.
 | `/api/betterstack/monitors` | GET | Proxies Better Stack API with pagination |
 | `/api/betterstack/history` | GET | Better Stack uptime history |
 | `/api/vendor-status` | GET | Aggregates live status from third-party vendor APIs (RSS + Statuspage JSON); no auth required — all sources are public |
+| `/api/cdxp-job-status` | GET | Queries etl01/SSISDB via `mssql`; returns job stats, sparklines, running jobs, recent failures |
 | `/api/jira/projects` | GET | Fetch Jira projects |
 | `/api/jira/weekly` | GET | Weekly Jira report |
 | `/api/jira/historical` | GET | Historical Jira issues |

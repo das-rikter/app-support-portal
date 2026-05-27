@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { Activity, AlertTriangle, Bug, Home, Settings2, Users } from "lucide-react";
+import { Activity, AlertTriangle, Bug, Home, ServerCog, Settings2, Users } from "lucide-react";
 import { useSession } from "next-auth/react";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,6 +10,7 @@ import { usePathname } from "next/navigation";
 const baseNavItems = [
   { href: "/", label: "Home", icon: Home },
   { href: "/status", label: "Partner Status", icon: Activity },
+  { href: "/cdxp-job-status", label: "CDXP Job Status", icon: ServerCog },
   { href: "/weekly-bug-report", label: "Weekly Bug Report", icon: Bug },
   { href: "/incident-tracking", label: "Incident Tracking", icon: AlertTriangle },
 ];
