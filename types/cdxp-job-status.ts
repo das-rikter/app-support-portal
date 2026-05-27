@@ -42,6 +42,8 @@ export interface JobStats {
   isCurrentlyRunning: boolean;
   currentElapsedSeconds: number | null;
   avgDurationExceeded: boolean;
+  todayExecution: SsisExecution | null;
+  typicalStartMinuteOfDay: number | null;
 }
 
 export interface RunningJob {

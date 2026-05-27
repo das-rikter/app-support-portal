@@ -1,12 +1,12 @@
 "use client";
 
-import { RefreshCw, ServerCog } from "lucide-react";
+import { JobCard } from "@/components/cdxp-job-status/JobCard";
+import { DailyTimeline } from "@/components/cdxp-job-status/DailyTimeline";
+import { RunningJobsPanel } from "@/components/cdxp-job-status/RunningJobsPanel";
+import { SummaryBar } from "@/components/cdxp-job-status/SummaryBar";
 import { useCdxpJobStatus } from "@/hooks/useCdxpJobStatus";
 import { actionBtnCls } from "@/lib/styles";
-import { SummaryBar } from "@/components/cdxp-job-status/SummaryBar";
-import { RunningJobsPanel } from "@/components/cdxp-job-status/RunningJobsPanel";
-import { JobCard } from "@/components/cdxp-job-status/JobCard";
-import { RecentFailuresTable } from "@/components/cdxp-job-status/RecentFailuresTable";
+import { RefreshCw, ServerCog } from "lucide-react";
 
 export default function CdxpJobStatusPage() {
   const { data, isLoading, isError, error, dataUpdatedAt, refetch } = useCdxpJobStatus();
@@ -23,9 +23,9 @@ export default function CdxpJobStatusPage() {
           <div className="flex items-center gap-2.5">
             <ServerCog className="h-4 w-4 text-muted-foreground" />
             <div>
-              <h1 className="text-sm font-bold text-foreground">CDXP SSIS Job Status</h1>
+              <h1 className="text-sm font-bold text-foreground">CDXP Job Status</h1>
               <p className="text-xs text-muted-foreground mt-0.5">
-                etl01 / SSISDB — auto-refreshes every 5 min
+                automatically refreshes every 5 min
               </p>
             </div>
           </div>
@@ -87,6 +87,9 @@ export default function CdxpJobStatusPage() {
           {/* Currently running jobs */}
           <RunningJobsPanel jobs={data.runningJobs} />
 
+          {/* Daily Gantt timeline */}
+          <DailyTimeline jobs={data.jobs} />
+
           {/* Per-job cards */}
           <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
             <div className="px-5 py-3 border-b border-border">
@@ -103,9 +106,6 @@ export default function CdxpJobStatusPage() {
               </div>
             </div>
           </div>
-
-          {/* Recent failures table */}
-          <RecentFailuresTable failures={data.recentFailures} />
 
           {/* Footer */}
           <p className="text-center text-xs text-muted-foreground">

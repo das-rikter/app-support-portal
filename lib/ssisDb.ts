@@ -71,6 +71,18 @@ const SUCCESS_STATUSES = new Set([7, 9]);
 const FAILED_STATUSES = new Set([4, 6]);
 const RUNNING_STATUS = 2;
 
+// Eastern Daylight Time = UTC-4h (used for "today" checks and typical start time)
+const EASTERN_OFFSET_MS = -4 * 60 * 60 * 1000;
+
+function easternDateStr(utcIso: string): string {
+  return new Date(new Date(utcIso).getTime() + EASTERN_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function easternMinOfDay(utcIso: string): number {
+  const d = new Date(new Date(utcIso).getTime() + EASTERN_OFFSET_MS);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+
 function jobKey(row: { folder_name: string; project_name: string; package_name: string }): string {
   return `${row.folder_name}||${row.project_name}||${row.package_name}`;
 }
@@ -157,6 +169,7 @@ function processJobStatus(
 ): CdxpJobStatusResponse {
   const now = new Date();
   const generatedAt = now.toISOString();
+  const todayEasternStr = easternDateStr(now.toISOString());
 
   // Index error messages by execution_id
   const errorsByExecId = new Map<number, SsisErrorMessage[]>();
@@ -258,6 +271,20 @@ function processJobStatus(
     // Last run errors
     const lastRunErrors = errorsByExecId.get(lastExec.execution_id) ?? [];
 
+    // Today's most recent execution (Eastern time date)
+    const todayExecution = execs.find(
+      (e) => e.start_time && easternDateStr(e.start_time) === todayEasternStr
+    ) ?? null;
+
+    // Typical start minute of day averaged from historical runs (excluding today)
+    const historicalStartMinutes = execs
+      .filter((e) => e.start_time && easternDateStr(e.start_time) !== todayEasternStr && e.status !== RUNNING_STATUS)
+      .map((e) => easternMinOfDay(e.start_time!));
+    const typicalStartMinuteOfDay =
+      historicalStartMinutes.length > 0
+        ? Math.round(historicalStartMinutes.reduce((a, b) => a + b, 0) / historicalStartMinutes.length)
+        : null;
+
     jobs.push({
       jobKey: key,
       folder,
@@ -276,6 +303,8 @@ function processJobStatus(
       isCurrentlyRunning,
       currentElapsedSeconds: currentElapsed ?? null,
       avgDurationExceeded,
+      todayExecution,
+      typicalStartMinuteOfDay,
     });
   }
 
