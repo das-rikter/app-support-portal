@@ -1,7 +1,7 @@
 "use client";
 
 import { PlotlyChart } from '@/components/incident/PlotlyChart';
-import { CHART_COLORS, chartBase, formatMinutes, getMonthFromDate, isMultiApp, parseOutageHrs } from '@/lib/incidentUtils';
+import { CHART_COLORS, chartBase, formatMinutes, isMultiApp, downtimeMinutes, outageMinutes, incidentTime, incidentMonth, incidentDateLabel } from '@/lib/incidentUtils';
 import { useIncidentStore } from '@/store/useIncidentStore';
 import type { Incident } from '@/types/incident';
 import { useMemo, useState } from 'react';
@@ -28,7 +28,7 @@ function calcLeftMargin(names: string[]): number {
 function buildMonthlyChart(data: Incident[]) {
   const byMonth: Record<string, number> = {};
   data.forEach((d) => {
-    const short = getMonthFromDate(d.date);
+    const short = incidentMonth(d);
     const full = MONTH_NAMES[short] || short;
     byMonth[full] = (byMonth[full] || 0) + 1;
   });
@@ -51,7 +51,7 @@ function buildMonthlyChart(data: Incident[]) {
 
 function buildDowntimeChart(data: Incident[]) {
   const dtByProd: Record<string, number> = {};
-  data.forEach((d) => { dtByProd[d.product] = (dtByProd[d.product] || 0) + parseOutageHrs(d.downtime); });
+  data.forEach((d) => { dtByProd[d.product] = (dtByProd[d.product] || 0) + downtimeMinutes(d) / 60; });
   const entries = Object.entries(dtByProd).sort((a, b) => b[1] - a[1]);
   const autoMargin = calcLeftMargin(entries.map((e) => e[0]));
   return {
@@ -66,7 +66,7 @@ function buildDowntimeChart(data: Incident[]) {
       textfont: { size: 11, color: 'var(--id-text)' },
       cliponaxis: false,
       marker: { color: entries.map((_, i) => (i === 0 ? 'var(--id-blue)' : 'var(--id-blue-soft)')) },
-      hovertemplate: '%{y}: %{x}h downtime<extra></extra>',
+      hovertemplate: '%{y}: %{x}h to mitigate<extra></extra>',
     }],
     layout: {
       ...chartBase({ l: autoMargin, r: 80, t: 10, b: 40 }),
@@ -128,10 +128,10 @@ function buildCausesChart(data: Incident[]) {
 function sortRows(rows: Incident[], col: string, dir: 'asc' | 'desc') {
   return [...rows].sort((a, b) => {
     let va: number | string | Date, vb: number | string | Date;
-    if (col === 'date') { va = new Date(a.date); vb = new Date(b.date); }
+    if (col === 'date') { va = incidentTime(a); vb = incidentTime(b); }
     else if (col === 'product') { va = a.product; vb = b.product; }
     else if (col === 'severity') { va = ['P1', 'P2', 'P3', 'P4'].indexOf(a.severity); vb = ['P1', 'P2', 'P3', 'P4'].indexOf(b.severity); }
-    else { va = parseOutageHrs(a.downtime); vb = parseOutageHrs(b.downtime); }
+    else { va = downtimeMinutes(a) / 60; vb = downtimeMinutes(b) / 60; }
     if (va < vb) return dir === 'asc' ? -1 : 1;
     if (va > vb) return dir === 'asc' ? 1 : -1;
     return 0;
@@ -201,13 +201,13 @@ export function OverviewView() {
 
   const total = singleApp.length;
   const p1Count = singleApp.filter((d) => d.severity === 'P1').length;
-  const totalHrs = singleApp.reduce((s, d) => s + parseOutageHrs(d.downtime), 0);
+  const totalHrs = singleApp.reduce((s, d) => s + downtimeMinutes(d) / 60, 0);
   const alertPct = Math.round((singleApp.filter((d) => d.alerted).length / Math.max(total, 1)) * 100);
   const dasCausedPct = Math.round((singleApp.filter((d) => d.dasCaused).length / Math.max(total, 1)) * 100);
 
   const maTotal = multiApp.length;
   const maP1Count = multiApp.filter((d) => d.severity === 'P1').length;
-  const maTotalHrs = multiApp.reduce((s, d) => s + parseOutageHrs(d.downtime), 0);
+  const maTotalHrs = multiApp.reduce((s, d) => s + downtimeMinutes(d) / 60, 0);
   const maAlertPct = Math.round((multiApp.filter((d) => d.alerted).length / Math.max(maTotal, 1)) * 100);
   const maDasCausedPct = Math.round((multiApp.filter((d) => d.dasCaused).length / Math.max(maTotal, 1)) * 100);
 
@@ -266,7 +266,7 @@ export function OverviewView() {
               <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
             </svg>
           </div>
-          <div className="text-xs font-bold uppercase tracking-wide mb-1 text-muted-foreground">Total Outage Hours</div>
+          <div className="text-xs font-bold uppercase tracking-wide mb-1 text-muted-foreground">Total Hours to Mitigate</div>
           <div className="text-4xl font-bold tabular-nums leading-none text-foreground">{totalHrs.toFixed(0)}</div>
           <div className="mt-2 text-xs text-muted-foreground">Cumulative duration</div>
         </KpiCard>
@@ -312,10 +312,10 @@ export function OverviewView() {
         <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
           <div className={CARD_HEAD}>
             <div>
-              <div className="text-sm font-bold text-foreground">Downtime by Product</div>
-              <div className="text-xs mt-0.5 text-muted-foreground">Total downtime hours per product</div>
+              <div className="text-sm font-bold text-foreground">Time to Mitigate by Product</div>
+              <div className="text-xs mt-0.5 text-muted-foreground">Total hours from impact start to mitigation, per product</div>
             </div>
-            <span className={CARD_BADGE}>Downtime</span>
+            <span className={CARD_BADGE}>Mitigate</span>
           </div>
           <PlotlyChart data={charts.downtime.data} layout={charts.downtime.layout} className="h-70" />
         </div>
@@ -359,7 +359,7 @@ export function OverviewView() {
               <option value="date">Date</option>
               <option value="product">Product</option>
               <option value="severity">Severity</option>
-              <option value="downtime">Downtime hrs</option>
+              <option value="downtime">Time to mitigate</option>
             </select>
             <select value={sortDir} onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')} className={controlCls}>
               <option value="desc">Desc</option>
@@ -370,20 +370,20 @@ export function OverviewView() {
         <div className="max-h-120 overflow-auto">
           <table className="w-full border-collapse">
             <thead><tr>
-              {['Date', 'Product', 'Function', 'Sev', 'Incident Title', 'Outage', 'Downtime', 'Root Cause', 'Ownership', 'Alert', 'Alerted Via', 'DAS Caused'].map((h) => (
+              {['Date', 'Product', 'Function', 'Sev', 'Incident Title', 'Time to Resolve', 'Time to Mitigate', 'Root Cause', 'Ownership', 'Alert', 'Alerted Via', 'DAS Caused'].map((h) => (
                 <th key={h} className={TH}>{h}</th>
               ))}
             </tr></thead>
             <tbody>
               {tableRows.map((d, i) => (
                 <tr key={d.id ?? i} className="hover:bg-secondary/50">
-                  <td className={TD + ' tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap'}>{d.date}</td>
+                  <td className={TD + ' tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap'}>{incidentDateLabel(d)}</td>
                   <td className={TD + ' font-bold text-[13px]'}>{d.product}</td>
                   <td className={TD + ' text-muted-foreground text-xs'}>{d.function}</td>
                   <td className={TD}><span className={SEV_CLASS[d.severity]}>{d.severity}</span></td>
                   <td className={TD + ' text-[13px] max-w-55'}>{d.title}</td>
-                  <td className={TD + ' tabular-nums text-xs font-medium'}>{formatMinutes(d.outage)}</td>
-                  <td className={TD + ' tabular-nums text-xs font-medium text-[#3b82f6]'}>{formatMinutes(d.downtime)}</td>
+                  <td className={TD + ' tabular-nums text-xs font-medium'}>{formatMinutes(outageMinutes(d))}</td>
+                  <td className={TD + ' tabular-nums text-xs font-medium text-[#3b82f6]'}>{formatMinutes(downtimeMinutes(d))}</td>
                   <td className={TD + ' text-muted-foreground text-xs'}>{d.cause || '-'}</td>
                   <td className={TD}><span className={d.dasCaused ? CHIP.internal : CHIP.external}>{d.dasCaused ? 'Internal' : 'External'}</span></td>
                   <td className={TD}><span className={d.alerted ? CHIP.yes : CHIP.no}>{d.alerted ? 'Yes' : 'No'}</span></td>
@@ -425,7 +425,7 @@ export function OverviewView() {
                   <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
                 </svg>
               </div>
-              <div className="text-xs font-bold uppercase tracking-wide mb-1 text-muted-foreground">Total Outage Hours</div>
+              <div className="text-xs font-bold uppercase tracking-wide mb-1 text-muted-foreground">Total Hours to Mitigate</div>
               <div className="text-4xl font-bold tabular-nums leading-none text-foreground">{maTotalHrs.toFixed(0)}</div>
               <div className="mt-2 text-xs text-muted-foreground">Cumulative duration</div>
             </KpiCard>
@@ -471,10 +471,10 @@ export function OverviewView() {
             <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
               <div className={CARD_HEAD}>
                 <div>
-                  <div className="text-sm font-bold text-foreground">Downtime by Product Pairing</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Total downtime hours per pairing</div>
+                  <div className="text-sm font-bold text-foreground">Time to Mitigate by Product Pairing</div>
+                  <div className="text-xs mt-0.5 text-muted-foreground">Total hours from impact start to mitigation, per pairing</div>
                 </div>
-                <span className={CARD_BADGE}>Downtime</span>
+                <span className={CARD_BADGE}>Mitigate</span>
               </div>
               <PlotlyChart data={maCharts.downtime.data} layout={maCharts.downtime.layout} className="h-70" />
             </div>
@@ -516,7 +516,7 @@ export function OverviewView() {
                   <option value="date">Date</option>
                   <option value="product">Product</option>
                   <option value="severity">Severity</option>
-                  <option value="downtime">Downtime hrs</option>
+                  <option value="downtime">Time to mitigate</option>
                 </select>
                 <select value={maSortDir} onChange={(e) => setMaSortDir(e.target.value as 'asc' | 'desc')} className={controlCls}>
                   <option value="desc">Desc</option>
@@ -527,20 +527,20 @@ export function OverviewView() {
             <div className="max-h-120 overflow-auto">
               <table className="w-full border-collapse">
                 <thead><tr>
-                  {['Date', 'Products Affected', 'Function', 'Sev', 'Incident Title', 'Outage', 'Downtime', 'Root Cause', 'Ownership', 'Alert', 'Alerted Via', 'DAS Caused'].map((h) => (
+                  {['Date', 'Products Affected', 'Function', 'Sev', 'Incident Title', 'Time to Resolve', 'Time to Mitigate', 'Root Cause', 'Ownership', 'Alert', 'Alerted Via', 'DAS Caused'].map((h) => (
                     <th key={h} className={TH}>{h}</th>
                   ))}
                 </tr></thead>
                 <tbody>
                   {maTableRows.map((d, i) => (
                     <tr key={d.id ?? i} className="hover:bg-secondary/50">
-                      <td className={TD + ' tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap'}>{d.date}</td>
+                      <td className={TD + ' tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap'}>{incidentDateLabel(d)}</td>
                       <td className={TD + ' font-bold text-[13px]'}>{d.product}</td>
                       <td className={TD + ' text-muted-foreground text-xs'}>{d.function}</td>
                       <td className={TD}><span className={SEV_CLASS[d.severity]}>{d.severity}</span></td>
                       <td className={TD + ' text-[13px] max-w-55'}>{d.title}</td>
-                      <td className={TD + ' tabular-nums text-xs font-medium'}>{formatMinutes(d.outage)}</td>
-                      <td className={TD + ' tabular-nums text-xs font-medium text-[#3b82f6]'}>{formatMinutes(d.downtime)}</td>
+                      <td className={TD + ' tabular-nums text-xs font-medium'}>{formatMinutes(outageMinutes(d))}</td>
+                      <td className={TD + ' tabular-nums text-xs font-medium text-[#3b82f6]'}>{formatMinutes(downtimeMinutes(d))}</td>
                       <td className={TD + ' text-muted-foreground text-xs'}>{d.cause || '-'}</td>
                       <td className={TD}><span className={d.dasCaused ? CHIP.internal : CHIP.external}>{d.dasCaused ? 'Internal' : 'External'}</span></td>
                       <td className={TD}><span className={d.alerted ? CHIP.yes : CHIP.no}>{d.alerted ? 'Yes' : 'No'}</span></td>

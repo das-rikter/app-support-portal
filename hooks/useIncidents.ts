@@ -50,3 +50,12 @@ export function useDeleteIncident() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: incidentKeys.lists() }),
   });
 }
+
+export function useAcknowledgeIncident() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      fetchJson<Incident>(`/api/incidents/${id}/acknowledge`, { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: incidentKeys.lists() }),
+  });
+}

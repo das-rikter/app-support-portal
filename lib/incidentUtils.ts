@@ -1,20 +1,8 @@
+import { durationMs } from '@/lib/incidentMetrics';
 import type { Incident } from '@/types/incident';
 
 export function isMultiApp(product: string): boolean {
   return product.includes('&') || product.includes(',');
-}
-
-export function parseOutageHrs(s: string | number): number {
-  if (typeof s === 'number') return s / 60;
-  if (!s) return 0;
-  const cleaned = s.replace(/\s/g, '').toLowerCase();
-  const p = cleaned.split(':');
-  if (p.length >= 2) {
-    return (parseInt(p[0]) || 0) + (parseInt(p[1]) || 0) / 60;
-  }
-  const num = parseFloat(cleaned);
-  if (!isNaN(num)) return num > 24 ? num / 60 : num;
-  return 0;
 }
 
 export function formatMinutes(minutes: number): string {
@@ -22,18 +10,6 @@ export function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return `${h}:${m.toString().padStart(2, '0')}`;
-}
-
-const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-export function getMonthFromDate(dateStr: string): string {
-  if (!dateStr) return '';
-  const parts = dateStr.split('-');
-  if (parts.length >= 2) {
-    const idx = parseInt(parts[1], 10) - 1;
-    return MONTHS_SHORT[idx] ?? '';
-  }
-  return '';
 }
 
 export const MONTH_ORDER: string[] = [
@@ -45,19 +21,63 @@ export function getProducts(data: Incident[]): string[] {
   return [...new Set(data.map((d) => d.product))].sort();
 }
 
+// ---------------------------------------------------------------------------
+// Incident date and duration helpers. These replace the old derived
+// date / downtime / outage fields and read the lifecycle timestamps directly.
+// ---------------------------------------------------------------------------
+
+// Calendar grouping (year, month, date label) uses the BROWSER'S LOCAL time
+// zone, not UTC. Example: a 6 PM Phoenix incident on Jan 31 is already Feb 1
+// in UTC, but it belongs in January for a Phoenix reader.
+type HasImpactStart = Pick<Incident, 'impactStart'>;
+
+export function incidentYear(inc: HasImpactStart): string {
+  return String(new Date(inc.impactStart).getFullYear());
+}
+
+/** Short month name ("Jan".."Dec") of impactStart in local time. */
+export function incidentMonth(inc: HasImpactStart): string {
+  return MONTH_ORDER[new Date(inc.impactStart).getMonth()] ?? '';
+}
+
+/** Local "YYYY-MM-DD" of impactStart, for table display. */
+export function incidentDateLabel(inc: HasImpactStart): string {
+  const d = new Date(inc.impactStart);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** impactStart as epoch milliseconds, for sorting. */
+export function incidentTime(inc: HasImpactStart): number {
+  return new Date(inc.impactStart).getTime();
+}
+
+// Whole minutes from impactStart to `end`. Returns 0 when `end` is missing
+// (incident still open) or not after impactStart, so chart totals never go
+// negative. The MTTX metric cards use lib/incidentMetrics.ts instead, which
+// keeps and flags negative values.
+function minutesFromImpact(inc: HasImpactStart, end: string | null): number {
+  const ms = durationMs(inc.impactStart, end);
+  return ms !== null && ms > 0 ? Math.floor(ms / 60000) : 0;
+}
+
+/** "Downtime": impact start -> mitigated (user impact ended), in minutes. 0 if open. */
+export function downtimeMinutes(inc: Pick<Incident, 'impactStart' | 'mitigatedAt'>): number {
+  return minutesFromImpact(inc, inc.mitigatedAt);
+}
+
+/** "Outage": impact start -> resolved (incident closed), in minutes. 0 if open. */
+export function outageMinutes(inc: Pick<Incident, 'impactStart' | 'resolvedAt'>): number {
+  return minutesFromImpact(inc, inc.resolvedAt);
+}
+
 export function getMonths(data: Incident[]): string[] {
-  return [...new Set(data.map((d) => getMonthFromDate(d.date ?? '')).filter(Boolean))].sort(
+  return [...new Set(data.map(incidentMonth).filter(Boolean))].sort(
     (a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b)
   );
 }
 
-export function extractYear(dateStr: string): string {
-  const m = (dateStr || '').match(/\b(20\d{2})\b/);
-  return m ? m[1] : '';
-}
-
 export function getYears(data: Incident[]): string[] {
-  return [...new Set(data.map((d) => extractYear(d.date ?? '')).filter(Boolean))].sort();
+  return [...new Set(data.map(incidentYear))].sort();
 }
 
 export const CHART_COLORS = {

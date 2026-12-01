@@ -43,3 +43,7 @@ next-env.d.ts
 
 # logs
 /logs/
+
+# editor / local tooling
+.vs/
+.claude/settings.local.json

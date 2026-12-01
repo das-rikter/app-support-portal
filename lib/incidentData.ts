@@ -1,68 +1,97 @@
-interface RawSeedIncident {
+// SAMPLE DATA ONLY. These rows are fake and exist so the incident tracker and
+// metric views have something to show in local development. Every title starts
+// with "[SAMPLE]". Timestamps are ISO 8601 UTC (Phoenix local time = UTC - 7h).
+import type { TimestampSource } from "@/types/incident";
+
+export interface SeedIncident {
   product: string; function: string; owner: string; lead: string;
-  severity: string; title: string;
-  date: string; startTime: string; closeDate: string; closeTime: string;
-  outage: string; resolutionDate: string; resolutionTime: string; downtime: string;
-  alerted: 0 | 1; alertSrc: string; cause: string; dasCaused: 0 | 1;
+  severity: "P1" | "P2" | "P3" | "P4";
+  title: string;
+  impactStart: string;
+  detectedAt: string | null;
+  acknowledgedAt: string | null;
+  mitigatedAt: string | null;
+  resolvedAt: string | null;
+  impactStartSource: TimestampSource;
+  detectedSource: TimestampSource;
+  acknowledgedSource: TimestampSource;
+  mitigatedSource: TimestampSource;
+  resolvedSource: TimestampSource;
+  alerted: boolean; alertSrc: string; cause: string; dasCaused: boolean;
+  rootCauseCategory: string;
+  deployTriggered: boolean | null;
+  postmortemUrl: string;
 }
 
-export const RAW_INCIDENTS: RawSeedIncident[] = [
-  {product:"Consu Difuas",function:"RocketChat",owner:"Regew Tomuen",lead:"Puvub Tyipo",severity:"P1",title:"Live Chats Unavailable",date:"1/16/2025",startTime:"1:20 PM",closeDate:"1/17/2025",closeTime:"8:35 AM",outage:"19:15",resolutionDate:"1/16/2025",resolutionTime:"3:38 PM",downtime:"2:18",alerted:1,alertSrc:"Slack Channel",cause:"Database",dasCaused:1},
-  {product:"Seduow Justics",function:"AI Generated Videos",owner:"Unomi Bogato",lead:"Nigecew Monute",severity:"P1",title:"AI Generated Videos - 500 Error",date:"1/28/2025",startTime:"1:06 PM",closeDate:"1/29/2025",closeTime:"8:37 AM",outage:"19:31",resolutionDate:"1/28/2025",resolutionTime:"1:42 PM",downtime:"0:36",alerted:0,alertSrc:"Internal Team Member",cause:"Partner",dasCaused:0},
-  {product:"Brest Poasu",function:"Emails",owner:"Regew Tomuen",lead:"Gunimo Swetah",severity:"P1",title:"Quotes/Notifications Failed To Send",date:"2/4/2025",startTime:"11:40 AM",closeDate:"2/5/2025",closeTime:"10:31 AM",outage:"22:51",resolutionDate:"2/4/2025",resolutionTime:"11:49 PM",downtime:"12:09",alerted:0,alertSrc:"Internal Team Member",cause:"Database",dasCaused:1},
-  {product:"Brest Poasu",function:"Inventory",owner:"Regew Tomuen",lead:"Gunimo Swetah",severity:"P4",title:"Scrapy Inventory Not Available in Data Warehouse",date:"2/4/2025",startTime:"6:00 PM",closeDate:"2/27/2025",closeTime:"2:10 PM",outage:"548:10",resolutionDate:"2/26/2025",resolutionTime:"6:56 AM",downtime:"528:56",alerted:1,alertSrc:"External Client",cause:"Partner",dasCaused:0},
-  {product:"Geat Fedoas",function:"Yelp Reviews",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P3",title:"Yelp Review Ingestion Paused",date:"2/18/2025",startTime:"11:37 AM",closeDate:"2/21/2025",closeTime:"10:46 AM",outage:"71:51",resolutionDate:"2/19/2025",resolutionTime:"8:34 AM",downtime:"20:57",alerted:0,alertSrc:"Internal Team Member",cause:"Partner",dasCaused:0},
-  {product:"Lidus Yegusa",function:"Subscriptions",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P3",title:"Ad-Ez Secret Key Expiration",date:"2/25/2025",startTime:"3:44 PM",closeDate:"2/25/2025",closeTime:"4:54 PM",outage:"1:10",resolutionDate:"2/25/2025",resolutionTime:"4:43 PM",downtime:"0:59",alerted:1,alertSrc:"Internal Team Member",cause:"Secret Key",dasCaused:1},
-  {product:"Seduow Justics",function:"Builder",owner:"Unomi Bogato",lead:"Nigecew Monute",severity:"P2",title:"Builder Site 500 Errors",date:"2/27/2025",startTime:"10:41 AM",closeDate:"2/27/2025",closeTime:"12:41 PM",outage:"2:00",resolutionDate:"2/27/2025",resolutionTime:"12:20 PM",downtime:"1:39",alerted:0,alertSrc:"Internal Team Member",cause:"Server",dasCaused:1},
-  {product:"Consu Difuas",function:"Chat",owner:"Regew Tomuen",lead:"Puvub Tyipo",severity:"P1",title:"Global Chat Outage",date:"2/28/2025",startTime:"3:03 PM",closeDate:"3/3/2025",closeTime:"11:37 AM",outage:"20:34",resolutionDate:"2/28/2025",resolutionTime:"6:43 PM",downtime:"20:34",alerted:0,alertSrc:"",cause:"Database",dasCaused:1},
-  {product:"Seduow Justics",function:"Login Process",owner:"Unomi Bogato",lead:"Nigecew Monute",severity:"P1",title:"Insufficient Disk Space",date:"3/7/2025",startTime:"5:15 PM",closeDate:"3/7/2025",closeTime:"5:33 PM",outage:"0:18",resolutionDate:"3/7/2025",resolutionTime:"5:23 PM",downtime:"0:08",alerted:0,alertSrc:"Application Support",cause:"Server",dasCaused:1},
-  {product:"Gretu Kopew",function:"Dashboard",owner:"Regew Tomuen",lead:"Cozilo Vonfire",severity:"P1",title:"Internal Server Error",date:"3/9/2025",startTime:"6:04 PM",closeDate:"3/11/2025",closeTime:"9:03 AM",outage:"38:59",resolutionDate:"3/10/2025",resolutionTime:"7:36 AM",downtime:"13:32",alerted:1,alertSrc:"Datadog",cause:"Frontend",dasCaused:0},
-  {product:"Consu Difuas",function:"Chat",owner:"Regew Tomuen",lead:"Puvub Tyipo",severity:"P1",title:"Chat Failures on Customer Sites",date:"3/11/2025",startTime:"2:20 PM",closeDate:"3/12/2025",closeTime:"3:00 PM",outage:"0:40",resolutionDate:"3/11/2025",resolutionTime:"3:00 PM",downtime:"0:40",alerted:1,alertSrc:"Sofia Alert",cause:"Server",dasCaused:1},
-  {product:"Lidus Yegusa",function:"Reporting",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P4",title:"Microsoft Outage Impacting MAIA Reporting",date:"3/14/2025",startTime:"11:04 AM",closeDate:"3/19/2025",closeTime:"12:21 PM",outage:"121:17",resolutionDate:"3/18/2025",resolutionTime:"8:16 PM",downtime:"105:12",alerted:0,alertSrc:"",cause:"Partner",dasCaused:0},
-  {product:"Geat Fedoas",function:"Yelp Reviews",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P3",title:"Yelp review misattribution",date:"3/17/2025",startTime:"12:24 PM",closeDate:"3/19/2025",closeTime:"5:23 PM",outage:"52:59",resolutionDate:"3/18/2025",resolutionTime:"11:08 AM",downtime:"22:44",alerted:0,alertSrc:"Internal Team Member",cause:"Partner",dasCaused:0},
-  {product:"Geat Fedoas",function:"Reviews",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P1",title:"Reviews Failing to Appear in RADAR",date:"3/21/2025",startTime:"9:34 AM",closeDate:"3/26/2025",closeTime:"4:44 PM",outage:"127:10",resolutionDate:"3/26/2025",resolutionTime:"4:44 PM",downtime:"127:10",alerted:0,alertSrc:"Internal Team Member",cause:"",dasCaused:0},
-  {product:"Brest Poasu",function:"Lead Processing",owner:"Regew Tomuen",lead:"Gunimo Swetah",severity:"P1",title:"Lead Stuck in New",date:"3/31/2025",startTime:"9:06 AM",closeDate:"3/31/2025",closeTime:"3:31 PM",outage:"5:25",resolutionDate:"3/31/2025",resolutionTime:"9:18 AM",downtime:"0:25",alerted:0,alertSrc:"Internal Team Member",cause:"Server",dasCaused:0},
-  {product:"Guty Vesto",function:"Website",owner:"Geat Fedoas",lead:"Zino Burupire",severity:"P1",title:"Validate Ping Error",date:"4/15/2025",startTime:"2:44 PM",closeDate:"4/15/2025",closeTime:"3:29 PM",outage:"0:45",resolutionDate:"4/15/2025",resolutionTime:"2:54 PM",downtime:"0:10",alerted:1,alertSrc:"Datadog",cause:"",dasCaused:0},
-  {product:"Geat Fedoas",function:"Mobile Review Surge Messaging",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P1",title:"MRS Messages",date:"4/16/2025",startTime:"11:09 AM",closeDate:"4/24/2025",closeTime:"11:05 AM",outage:"191:56",resolutionDate:"4/23/2025",resolutionTime:"11:51 AM",downtime:"168:42",alerted:0,alertSrc:"External Client",cause:"Secret Key",dasCaused:1},
-  {product:"Geat Fedoas",function:"Survey Links",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P1",title:"Email Survey Fails to Load",date:"4/16/2025",startTime:"1:31 PM",closeDate:"4/21/2025",closeTime:"11:39 AM",outage:"70:13",resolutionDate:"4/18/2025",resolutionTime:"3:13 PM",downtime:"49:42",alerted:0,alertSrc:"External Client",cause:"Secret Key",dasCaused:1},
-  {product:"Brest Poasu",function:"Azure Data Factory",owner:"Geat Fedoas",lead:"Ruvco Fresaw",severity:"P4",title:"ADF Jobs",date:"4/22/2025",startTime:"9:38 AM",closeDate:"4/22/2025",closeTime:"10:29 AM",outage:"0:50",resolutionDate:"4/22/2025",resolutionTime:"9:48 AM",downtime:"0:10",alerted:0,alertSrc:"Internal Team Member",cause:"Azure Data Factory Job",dasCaused:1},
-  {product:"Lidus Yegusa",function:"Multi",owner:"Geat Fedoas",lead:"Somlipo Gretus",severity:"P1",title:"Intermittent 500 Errors",date:"4/22/2025",startTime:"11:34 AM",closeDate:"4/25/2025",closeTime:"12:12 PM",outage:"72:38",resolutionDate:"4/22/2025",resolutionTime:"12:39 PM",downtime:"1:38",alerted:0,alertSrc:"Cloud Provider",cause:"Azure VM Update",dasCaused:0},
-  {product:"Geat Fedoas",function:"Google Tiles",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P3",title:"Google Tiles Disappearing",date:"4/23/2025",startTime:"10:26 AM",closeDate:"5/2/2025",closeTime:"10:07 AM",outage:"215:41",resolutionDate:"4/24/2025",resolutionTime:"3:24 PM",downtime:"28:58",alerted:0,alertSrc:"Internal Team Member",cause:"Partner",dasCaused:0},
-  {product:"Lidus Yegusa",function:"Dasbeta.io Domain",owner:"Geat Fedoas",lead:"Somlipo Gretus",severity:"P2",title:"Dasbeta.io SSL Expiration",date:"4/23/2025",startTime:"5:28 PM",closeDate:"4/23/2025",closeTime:"6:51 PM",outage:"1:23",resolutionDate:"4/23/2025",resolutionTime:"6:01 PM",downtime:"0:32",alerted:1,alertSrc:"Datadog",cause:"Secret Key",dasCaused:1},
-  {product:"Consu Difuas",function:"Facebook Messages",owner:"Regew Tomuen",lead:"Puvub Tyipo",severity:"P2",title:"Facebook Messages Not Received in RocketChat",date:"4/27/2025",startTime:"8:54 PM",closeDate:"5/1/2025",closeTime:"1:13 PM",outage:"100:19",resolutionDate:"4/30/2025",resolutionTime:"9:30 AM",downtime:"60:06",alerted:0,alertSrc:"Internal Team Member",cause:"Server",dasCaused:0},
-  {product:"Consu Difuas",function:"Website Chat",owner:"Regew Tomuen",lead:"Puvub Tyipo",severity:"P1",title:"Website Chat Not Available",date:"4/30/2025",startTime:"7:03 PM",closeDate:"5/1/2025",closeTime:"1:13 PM",outage:"88:32",resolutionDate:"4/30/2025",resolutionTime:"7:40 PM",downtime:"0:37",alerted:0,alertSrc:"Internal Team Member",cause:"Database",dasCaused:1},
-  {product:"Brest Poasu",function:"SMS",owner:"Regew Tomuen",lead:"Gunimo Swetah",severity:"P1",title:"SMS Quotes Failed to Send",date:"5/8/2025",startTime:"12:00 PM",closeDate:"5/12/2025",closeTime:"6:39 PM",outage:"102:39",resolutionDate:"5/12/2025",resolutionTime:"4:48 PM",downtime:"100:48",alerted:0,alertSrc:"Internal Team Member",cause:"Secret Key",dasCaused:1},
-  {product:"Guty Vesto",function:"Website",owner:"Geat Fedoas",lead:"Zino Burupire",severity:"P1",title:"504 Gateway Error",date:"5/13/2025",startTime:"1:44 AM",closeDate:"5/13/2025",closeTime:"8:23 AM",outage:"6:39",resolutionDate:"5/13/2025",resolutionTime:"7:41 AM",downtime:"5:57",alerted:1,alertSrc:"Datadog",cause:"Server",dasCaused:0},
-  {product:"Lidus Yegusa",function:"Microsoft Inventory Ads",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P3",title:"Microsoft API Error",date:"5/13/2025",startTime:"10:47 AM",closeDate:"5/14/2025",closeTime:"7:54 AM",outage:"21:07",resolutionDate:"5/14/2025",resolutionTime:"7:54 AM",downtime:"21:07",alerted:1,alertSrc:"Monitor",cause:"Partner",dasCaused:0},
-  {product:"Seduow Justics",function:"Builder",owner:"Unomi Bogato",lead:"Nigecew Monute",severity:"P2",title:"Builder Changes Not Consistently Applied",date:"5/15/2025",startTime:"11:45 AM",closeDate:"5/19/2025",closeTime:"8:36 AM",outage:"92:51",resolutionDate:"5/15/2025",resolutionTime:"10:41 PM",downtime:"10:56",alerted:0,alertSrc:"Internal Team Member",cause:"Database",dasCaused:0},
-  {product:"Consu Difuas",function:"Chat",owner:"Regew Tomuen",lead:"Puvub Tyipo",severity:"P1",title:"RocketChat 504 Error",date:"5/16/2025",startTime:"10:35 AM",closeDate:"5/16/2025",closeTime:"10:55 AM",outage:"0:20",resolutionDate:"5/16/2025",resolutionTime:"10:55 AM",downtime:"0:20",alerted:1,alertSrc:"Sofia Alert",cause:"Server",dasCaused:1},
-  {product:"Lidus Yegusa",function:"Image Downloader",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P1",title:"Image Downloader Failing",date:"5/19/2025",startTime:"7:47 AM",closeDate:"5/20/2025",closeTime:"7:56 AM",outage:"24:09",resolutionDate:"5/16/2025",resolutionTime:"8:41 AM",downtime:"0:56",alerted:0,alertSrc:"Internal Team Member",cause:"Job",dasCaused:0},
-  {product:"Consu Difuas",function:"RocketChat",owner:"Regew Tomuen",lead:"Puvub Tyipo",severity:"P1",title:"RocketChat 504 Error",date:"6/26/2025",startTime:"1:45 PM",closeDate:"6/27/2025",closeTime:"2:12 PM",outage:"24:27",resolutionDate:"6/26/2025",resolutionTime:"3:46 PM",downtime:"2:01",alerted:1,alertSrc:"Datadog",cause:"Firewall",dasCaused:1},
-  {product:"Geat Fedoas",function:"SOCI",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P2",title:"Scheduled SOCI Posts Failing",date:"7/3/2025",startTime:"4:00 AM",closeDate:"7/7/2025",closeTime:"8:26 AM",outage:"100:26",resolutionDate:"7/3/2025",resolutionTime:"3:21 PM",downtime:"11:21",alerted:0,alertSrc:"Partner",cause:"Partner",dasCaused:0},
-  {product:"Brest Poasu",function:"Dealer eProcess Sites",owner:"Geat Fedoas",lead:"Gunimo Swetah",severity:"P2",title:"Dealer eProcess sites showing 502 error",date:"7/3/2025",startTime:"9:16 AM",closeDate:"7/3/2025",closeTime:"10:50 AM",outage:"1:34",resolutionDate:"7/3/2025",resolutionTime:"10:50 AM",downtime:"1:34",alerted:0,alertSrc:"Internal Team Member",cause:"Partner",dasCaused:0},
-  {product:"Geat Fedoas",function:"RADAR",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P1",title:"RADAR DNS",date:"7/8/2025",startTime:"5:54 PM",closeDate:"7/10/2025",closeTime:"10:10 AM",outage:"40:16",resolutionDate:"7/8/2025",resolutionTime:"9:50 PM",downtime:"3:56",alerted:1,alertSrc:"BetterStack",cause:"Old Tenet cleanup",dasCaused:1},
-  {product:"Seduow Justics",function:"LIFT",owner:"Unomi Bogato",lead:"Nigecew Monute",severity:"P1",title:"Builder 500 Errors",date:"7/15/2025",startTime:"8:19 AM",closeDate:"7/16/2025",closeTime:"1:27 PM",outage:"29:08",resolutionDate:"7/15/2025",resolutionTime:"11:00 AM",downtime:"2:41",alerted:1,alertSrc:"BetterStack",cause:"LIFT Server",dasCaused:1},
-  {product:"Gretu Kopew",function:"CIM",owner:"Geat Fedoas",lead:"Ruvco Fresaw",severity:"P1",title:"Multi-Application: Stale Inventory",date:"7/16/2025",startTime:"6:00 PM",closeDate:"7/17/2025",closeTime:"12:07 PM",outage:"18:17",resolutionDate:"7/17/2025",resolutionTime:"12:07 PM",downtime:"18:17",alerted:1,alertSrc:"Azure Alert",cause:"Server",dasCaused:1},
-  {product:"Consu Difuas",function:"Lead Form",owner:"Regew Tomuen",lead:"Puvub Tyipo",severity:"P1",title:"Lead Form Missing",date:"7/20/2025",startTime:"3:25 PM",closeDate:"7/21/2025",closeTime:"11:08 AM",outage:"19:43",resolutionDate:"7/20/2025",resolutionTime:"6:01 PM",downtime:"2:36",alerted:0,alertSrc:"Internal Team Member",cause:"Server",dasCaused:1},
-  {product:"Geat Fedoas",function:"Reputation.com",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P2",title:"GM Customer Surveys",date:"7/21/2025",startTime:"9:55 AM",closeDate:"7/22/2025",closeTime:"8:02 AM",outage:"22:07",resolutionDate:"7/22/2025",resolutionTime:"8:02 AM",downtime:"22:07",alerted:0,alertSrc:"Internal Team Member",cause:"Partner",dasCaused:0},
-  {product:"Seduow Justics",function:"Builder",owner:"Unomi Bogato",lead:"Nigecew Monute",severity:"P1",title:"SSL Misconfiguration",date:"7/21/2025",startTime:"9:28 AM",closeDate:"7/22/2025",closeTime:"11:03 AM",outage:"25:35",resolutionDate:"7/21/2025",resolutionTime:"10:15 AM",downtime:"0:47",alerted:0,alertSrc:"Internal Team Member",cause:"SSL",dasCaused:1},
-  {product:"Geat Fedoas",function:"RADAR",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P4",title:"RADAR: Site Disruptions",date:"7/31/2025",startTime:"5:03 PM",closeDate:"8/4/2025",closeTime:"9:05 AM",outage:"88:02",resolutionDate:"7/31/2025",resolutionTime:"5:13 PM",downtime:"0:10",alerted:0,alertSrc:"Internal Team Member",cause:"Pending",dasCaused:1},
-  {product:"Lidus Yegusa",function:"SRP",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P2",title:"SRP Inventory Issues",date:"8/2/2025",startTime:"8:43 PM",closeDate:"8/4/2025",closeTime:"8:53 AM",outage:"36:10",resolutionDate:"8/2/2025",resolutionTime:"10:27 PM",downtime:"1:44",alerted:0,alertSrc:"Internal Team Member",cause:"Pending",dasCaused:1},
-  {product:"Consu Difuas",function:"RocketChat",owner:"Regew Tomuen",lead:"Cozilo Vonfire",severity:"P1",title:"RocketChat 504 Error",date:"8/3/2025",startTime:"5:43 PM",closeDate:"8/4/2025",closeTime:"8:40 AM",outage:"14:57",resolutionDate:"8/3/2025",resolutionTime:"7:18 PM",downtime:"1:35",alerted:1,alertSrc:"Sofia Alert",cause:"Pending",dasCaused:0},
-  {product:"Geat Fedoas",function:"All Apps",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P1",title:"Potential Issues",date:"8/4/2025",startTime:"2:35 PM",closeDate:"8/4/2025",closeTime:"2:51 PM",outage:"0:16",resolutionDate:"8/4/2025",resolutionTime:"2:51 PM",downtime:"0:16",alerted:1,alertSrc:"BetterStack",cause:"Cloud Provider",dasCaused:0},
-  {product:"Consu Difuas",function:"RocketChat",owner:"Regew Tomuen",lead:"Cozilo Vonfire",severity:"P1",title:"LiveJoin3 & Lead Info Form Unavailable",date:"8/19/2025",startTime:"10:38 AM",closeDate:"8/20/2025",closeTime:"2:10 PM",outage:"27:32",resolutionDate:"8/19/2025",resolutionTime:"11:56 AM",downtime:"1:18",alerted:1,alertSrc:"BetterStack",cause:"Server Memory",dasCaused:1},
-  {product:"Seduow Justics",function:"CRM Data",owner:"Unomi Bogato",lead:"Nigecew Monute",severity:"P1",title:"VinSolutions CRM Data Lag",date:"8/24/2025",startTime:"7:11 AM",closeDate:"9/12/2025",closeTime:"9:03 AM",outage:"457:52",resolutionDate:"9/5/2025",resolutionTime:"1:00 AM",downtime:"281:49",alerted:0,alertSrc:"Internal Team Member",cause:"Vendor Issue",dasCaused:0},
-  {product:"Lidus Yegusa",function:"Reporting",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P1",title:"AdCenter Reporting Data Missing",date:"8/29/2025",startTime:"11:17 AM",closeDate:"9/4/2025",closeTime:"10:08 AM",outage:"142:51",resolutionDate:"9/2/2025",resolutionTime:"1:45 PM",downtime:"98:28",alerted:0,alertSrc:"Internal Team Member",cause:"Configuration",dasCaused:1},
-  {product:"Consu Difuas",function:"LiveJoin",owner:"Regew Tomuen",lead:"Cozilo Vonfire",severity:"P1",title:"Consu Difuas Widget Unavailable",date:"9/2/2025",startTime:"2:53 AM",closeDate:"9/3/2025",closeTime:"9:22 AM",outage:"30:29",resolutionDate:"9/2/2025",resolutionTime:"6:31 AM",downtime:"3:38",alerted:1,alertSrc:"Datadog",cause:"Server",dasCaused:0},
-  {product:"Seduow Justics",function:"Library",owner:"Unomi Bogato",lead:"Nigecew Monute",severity:"P3",title:"Builder Library Uploading Errors",date:"9/5/2025",startTime:"1:08 PM",closeDate:"9/6/2025",closeTime:"10:43 AM",outage:"21:35",resolutionDate:"9/6/2025",resolutionTime:"12:00 AM",downtime:"10:52",alerted:0,alertSrc:"Internal Team Member",cause:"Netlog",dasCaused:0},
-  {product:"Lidus Yegusa",function:"Reporting",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P3",title:"Looker Studio - Amazon OTT Reporting",date:"9/9/2025",startTime:"8:32 AM",closeDate:"9/30/2025",closeTime:"10:00 AM",outage:"505:28",resolutionDate:"9/24/2025",resolutionTime:"9:11 AM",downtime:"360:39",alerted:0,alertSrc:"Internal Team Member",cause:"Vendor Issue",dasCaused:0},
-  {product:"Geat Fedoas",function:"DMS Data",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P3",title:"DealerVault - User Interface Error",date:"9/30/2025",startTime:"3:12 PM",closeDate:"10/2/2025",closeTime:"1:22 PM",outage:"46:10",resolutionDate:"9/30/2025",resolutionTime:"3:16 PM",downtime:"0:04",alerted:0,alertSrc:"Internal Team Member",cause:"Vendor Issue",dasCaused:0},
-  {product:"Geat Fedoas",function:"Review Ingestion",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P1",title:"Review Ingestion Not Functioning",date:"10/1/2025",startTime:"6:00 PM",closeDate:"10/3/2025",closeTime:"10:12 AM",outage:"40:12",resolutionDate:"10/2/2025",resolutionTime:"11:44 AM",downtime:"17:44",alerted:1,alertSrc:"Azure Alert",cause:"Backend Service",dasCaused:0},
-  {product:"Consu Difuas",function:"RocketChat",owner:"Regew Tomuen",lead:"Cozilo Vonfire",severity:"P1",title:"RocketChat 504 Error",date:"10/16/2025",startTime:"4:29 AM",closeDate:"10/17/2025",closeTime:"8:44 AM",outage:"28:15",resolutionDate:"10/16/2025",resolutionTime:"7:02 AM",downtime:"2:33",alerted:1,alertSrc:"Sofia Alert",cause:"Server",dasCaused:1},
-  {product:"Geat Fedoas",function:"SOCI",owner:"Geat Fedoas",lead:"Cozilo Vonfire",severity:"P1",title:"SOCI Posts Failing",date:"10/20/2025",startTime:"8:45 AM",closeDate:"10/21/2025",closeTime:"1:48 PM",outage:"29:03",resolutionDate:"10/21/2025",resolutionTime:"1:48 PM",downtime:"29:03",alerted:0,alertSrc:"Internal Team Member",cause:"Vendor Issue",dasCaused:0},
-  {product:"Guty Vesto",function:"BestRide",owner:"Geat Fedoas",lead:"Zino Burupire",severity:"P2",title:"Application Unhealthy",date:"10/21/2025",startTime:"5:50 AM",closeDate:"10/21/2025",closeTime:"7:00 AM",outage:"1:10",resolutionDate:"10/21/2025",resolutionTime:"6:40 AM",downtime:"0:50",alerted:1,alertSrc:"BetterStack",cause:"Bots",dasCaused:0},
-  {product:"Lidus Yegusa",function:"Database",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P1",title:"Database Errors & Login Attempts Failing",date:"10/26/2025",startTime:"8:00 AM",closeDate:"11/5/2025",closeTime:"11:36 AM",outage:"243:36",resolutionDate:"11/4/2025",resolutionTime:"12:32 PM",downtime:"220:32",alerted:1,alertSrc:"Datadog",cause:"Terraform Script",dasCaused:1},
-  {product:"Loces Xewi",function:"User Interface",owner:"Geat Fedoas",lead:"Zino Burupire",severity:"P2",title:"502 Bad Gateway Error",date:"10/28/2025",startTime:"8:57 AM",closeDate:"10/28/2025",closeTime:"9:08 AM",outage:"0:09",resolutionDate:"10/28/2025",resolutionTime:"9:08 AM",downtime:"0:09",alerted:1,alertSrc:"BetterStack",cause:"Pending",dasCaused:0},
-  {product:"Lidus Yegusa",function:"TikTok Reporting",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P2",title:"TikTok Reporting",date:"10/28/2025",startTime:"10:49 AM",closeDate:"10/30/2025",closeTime:"2:56 PM",outage:"52:07",resolutionDate:"10/29/2025",resolutionTime:"2:09 PM",downtime:"27:20",alerted:0,alertSrc:"Partner",cause:"Vendor Issue",dasCaused:0},
-  {product:"Geat Fedoas",function:"Image Downloader",owner:"Geat Fedoas",lead:"Tonny Wewoip",severity:"P1",title:"Azure ADF Outage: Image Downloader, MAIA, Social & Account Management",date:"10/29/2025",startTime:"8:54 AM",closeDate:"10/30/2025",closeTime:"8:22 AM",outage:"23:28",resolutionDate:"10/30/2025",resolutionTime:"3:55 AM",downtime:"19:01",alerted:1,alertSrc:"Internal Team Member",cause:"Vendor Issue",dasCaused:0},
+export const SAMPLE_INCIDENTS: SeedIncident[] = [
+  // 1. Alert-detected UI outage. MTTD 4m, MTTA 6m, mitigate 45m, resolve 4h.
+  {
+    product: "Sample Product A", function: "Dashboard UI", owner: "Sample Owner", lead: "Sample Lead",
+    severity: "P2", title: "[SAMPLE] Dashboard UI returning blank page",
+    impactStart: "2026-03-10T16:00:00.000Z",
+    detectedAt: "2026-03-10T16:04:00.000Z",
+    acknowledgedAt: "2026-03-10T16:10:00.000Z",
+    mitigatedAt: "2026-03-10T16:45:00.000Z",
+    resolvedAt: "2026-03-10T20:00:00.000Z",
+    impactStartSource: "manual", detectedSource: "datadog", acknowledgedSource: "manual",
+    mitigatedSource: "manual", resolvedSource: "manual",
+    alerted: true, alertSrc: "Datadog", cause: "Frontend", dasCaused: true,
+    rootCauseCategory: "", deployTriggered: false, postmortemUrl: "",
+  },
+  // 2. Partner-reported, about 24h to detect. MTTD 24h, MTTA 20m, mitigate 26h, resolve 75h.
+  {
+    product: "Sample Product B", function: "Review Ingestion", owner: "Sample Owner", lead: "Sample Lead",
+    severity: "P3", title: "[SAMPLE] Partner reports missing reviews",
+    impactStart: "2026-03-14T15:00:00.000Z",
+    detectedAt: "2026-03-15T15:00:00.000Z",
+    acknowledgedAt: "2026-03-15T15:20:00.000Z",
+    mitigatedAt: "2026-03-15T17:00:00.000Z",
+    resolvedAt: "2026-03-17T18:00:00.000Z",
+    impactStartSource: "estimated", detectedSource: "manual", acknowledgedSource: "manual",
+    mitigatedSource: "manual", resolvedSource: "manual",
+    alerted: false, alertSrc: "External Client", cause: "Partner", dasCaused: false,
+    rootCauseCategory: "", deployTriggered: null, postmortemUrl: "",
+  },
+  // 3. Still open: everything after impact start is null, so metrics skip it.
+  {
+    product: "Sample Product C", function: "Lead Processing", owner: "Sample Owner", lead: "Sample Lead",
+    severity: "P1", title: "[SAMPLE] Open incident, still investigating",
+    impactStart: "2026-03-25T18:30:00.000Z",
+    detectedAt: null, acknowledgedAt: null, mitigatedAt: null, resolvedAt: null,
+    impactStartSource: "manual", detectedSource: "manual", acknowledgedSource: "manual",
+    mitigatedSource: "manual", resolvedSource: "manual",
+    alerted: false, alertSrc: "", cause: "", dasCaused: false,
+    rootCauseCategory: "", deployTriggered: null, postmortemUrl: "",
+  },
+  // 4. Deploy-triggered, mitigated by rollback, has a postmortem link.
+  //    MTTD 2m, MTTA 3m, mitigate 30m, resolve 18h50m. Crosses UTC midnight.
+  {
+    product: "Sample Product A", function: "Login", owner: "Sample Owner", lead: "Sample Lead",
+    severity: "P1", title: "[SAMPLE] Login failures after release",
+    impactStart: "2026-03-20T22:10:00.000Z",
+    detectedAt: "2026-03-20T22:12:00.000Z",
+    acknowledgedAt: "2026-03-20T22:15:00.000Z",
+    mitigatedAt: "2026-03-20T22:40:00.000Z",
+    resolvedAt: "2026-03-21T17:00:00.000Z",
+    impactStartSource: "manual", detectedSource: "betterstack", acknowledgedSource: "manual",
+    mitigatedSource: "manual", resolvedSource: "manual",
+    alerted: true, alertSrc: "Better Stack", cause: "Code Change", dasCaused: true,
+    rootCauseCategory: "", deployTriggered: true,
+    postmortemUrl: "https://example.com/postmortems/sample-login-failures",
+  },
+  // 5. Out-of-order timestamps (resolved before mitigated) to exercise the
+  //    form warning and negative-duration flagging. Not a realistic incident.
+  {
+    product: "Sample Product B", function: "Emails", owner: "Sample Owner", lead: "Sample Lead",
+    severity: "P4", title: "[SAMPLE] Out-of-order timestamps (data entry error)",
+    impactStart: "2026-04-02T14:00:00.000Z",
+    detectedAt: "2026-04-02T14:10:00.000Z",
+    acknowledgedAt: "2026-04-02T14:15:00.000Z",
+    mitigatedAt: "2026-04-02T16:00:00.000Z",
+    resolvedAt: "2026-04-02T15:00:00.000Z",
+    impactStartSource: "manual", detectedSource: "manual", acknowledgedSource: "manual",
+    mitigatedSource: "manual", resolvedSource: "manual",
+    alerted: false, alertSrc: "Internal Team Member", cause: "Server", dasCaused: false,
+    rootCauseCategory: "", deployTriggered: false, postmortemUrl: "",
+  },
 ];

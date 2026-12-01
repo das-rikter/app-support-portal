@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import type { Incident, IncidentView } from '@/types/incident';
-import { extractYear, getMonthFromDate } from '@/lib/incidentUtils';
+import { incidentMonth, incidentYear } from '@/lib/incidentUtils';
 
 const CURRENT_YEAR = String(new Date().getFullYear());
 
@@ -35,9 +35,9 @@ const DEFAULT_FILTERS: IncidentFilters = {
 function applyFilters(incidents: Incident[], filters: IncidentFilters): Incident[] {
   return incidents.filter((d) => {
     if (filters.year) {
-      if (extractYear(d.date ?? '') !== filters.year) return false;
+      if (incidentYear(d) !== filters.year) return false;
     }
-    if (filters.month && getMonthFromDate(d.date ?? '') !== filters.month) return false;
+    if (filters.month && incidentMonth(d) !== filters.month) return false;
     if (filters.product && d.product !== filters.product) return false;
     if (filters.severity && d.severity !== filters.severity) return false;
     if (filters.ownership) {
@@ -69,7 +69,7 @@ export const useIncidentStore = create<IncidentState>()(
 
       setIncidents: (incidents) =>
         set((s) => {
-          const years = [...new Set(incidents.map((d) => extractYear(d.date ?? '')).filter(Boolean))].sort();
+          const years = [...new Set(incidents.map((d) => incidentYear(d)).filter(Boolean))].sort();
           const defaultYear = years[years.length - 1] || CURRENT_YEAR;
           const filters = { ...s.filters, year: defaultYear };
           return { incidents, filters, filtered: applyFilters(incidents, filters) };

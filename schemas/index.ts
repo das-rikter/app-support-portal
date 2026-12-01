@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TIMESTAMP_SOURCES } from "@/types/incident";
 
 // --- Shared primitives ---
 
@@ -132,6 +133,21 @@ export type JiraSearchResult = z.infer<typeof JiraSearchResultSchema>;
 
 // --- DB-backed Incident (PostgreSQL) ---
 
+const timestampSource = z.enum(TIMESTAMP_SOURCES);
+
+// ISO 8601 UTC datetime string, e.g. "2026-01-31T18:30:00.000Z".
+// Nullable timestamps: null = still open or unknown.
+const isoTimestamp = z.iso.datetime();
+const nullableIsoTimestamp = isoTimestamp.nullable();
+
+// https URL or empty string. Order checks on the timestamps are NOT done in
+// Zod on purpose: they are warnings in the UI (see getTimestampOrderWarnings
+// in lib/incidentMetrics.ts), and Zod errors would make the server reject the save.
+const postmortemUrl = z.union([
+  z.literal(""),
+  z.url({ protocol: /^https$/, error: "Must be an https:// URL" }),
+]);
+
 export const DbIncidentSchema = z.object({
   id: z.number(),
   product: z.string(),
@@ -140,34 +156,26 @@ export const DbIncidentSchema = z.object({
   lead: z.string(),
   severity: z.enum(["P1", "P2", "P3", "P4"]),
   title: z.string(),
-  date: z.string(),
-  startTime: z.string(),
-  closeDate: z.string(),
-  closeTime: z.string(),
-  resolutionDate: z.string(),
-  resolutionTime: z.string(),
-  downtime: z.number().int(),
+  impactStart: isoTimestamp,
+  detectedAt: nullableIsoTimestamp,
+  acknowledgedAt: nullableIsoTimestamp,
+  mitigatedAt: nullableIsoTimestamp,
+  resolvedAt: nullableIsoTimestamp,
+  impactStartSource: timestampSource,
+  detectedSource: timestampSource,
+  acknowledgedSource: timestampSource,
+  mitigatedSource: timestampSource,
+  resolvedSource: timestampSource,
   alerted: z.boolean(),
   alertSrc: z.string(),
   cause: z.string(),
   dasCaused: z.boolean(),
+  rootCauseCategory: z.string(),
+  deployTriggered: z.boolean().nullable(),
+  postmortemUrl: z.string(),
 });
 
 export type DbIncident = z.infer<typeof DbIncidentSchema>;
-
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const timePattern = /^\d{1,2}:\d{2}(:\d{2})?(\s?(AM|PM))?$/i;
-const durationPattern = /^\d+:\d{2}$/;
-
-const optionalDate = z.string().refine((v) => !v || datePattern.test(v), {
-  message: "Must be YYYY-MM-DD or empty",
-}).default("");
-const optionalTime = z.string().refine((v) => !v || timePattern.test(v), {
-  message: "Must be a valid time or empty",
-}).default("");
-const optionalDuration = z.string().refine((v) => !v || durationPattern.test(v), {
-  message: "Must be H:MM format or empty",
-}).default("");
 
 export const IncidentFormSchema = z.object({
   product: z.string().min(1, "Product is required"),
@@ -176,17 +184,23 @@ export const IncidentFormSchema = z.object({
   lead: z.string().default(""),
   severity: z.enum(["P1", "P2", "P3", "P4"]),
   title: z.string().min(1, "Title is required"),
-  date: z.string().regex(datePattern, "Date must be YYYY-MM-DD"),
-  startTime: optionalTime,
-  closeDate: optionalDate,
-  closeTime: optionalTime,
-  resolutionDate: optionalDate,
-  resolutionTime: optionalTime,
-  downtime: optionalDuration,
+  impactStart: isoTimestamp,
+  detectedAt: nullableIsoTimestamp.default(null),
+  acknowledgedAt: nullableIsoTimestamp.default(null),
+  mitigatedAt: nullableIsoTimestamp.default(null),
+  resolvedAt: nullableIsoTimestamp.default(null),
+  impactStartSource: timestampSource.default("manual"),
+  detectedSource: timestampSource.default("manual"),
+  acknowledgedSource: timestampSource.default("manual"),
+  mitigatedSource: timestampSource.default("manual"),
+  resolvedSource: timestampSource.default("manual"),
   alerted: z.boolean().default(false),
   alertSrc: z.string().default(""),
   cause: z.string().default(""),
   dasCaused: z.boolean().default(false),
+  rootCauseCategory: z.string().default(""),
+  deployTriggered: z.boolean().nullable().default(null), // null = unknown
+  postmortemUrl: postmortemUrl.default(""),
 });
 
 export type IncidentForm = z.infer<typeof IncidentFormSchema>;

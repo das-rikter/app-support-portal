@@ -3,6 +3,7 @@
 import { IncidentManagementTable } from "@/components/incident/IncidentManagementTable";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
+import { Suspense } from "react";
 
 export default function IncidentManagementPage() {
   return (
@@ -13,7 +14,10 @@ export default function IncidentManagementPage() {
       />
       <Card>
         <CardContent>
-          <IncidentManagementTable />
+          {/* The table reads ?edit=<id> with useSearchParams, which Next.js wants inside Suspense. */}
+          <Suspense fallback={null}>
+            <IncidentManagementTable />
+          </Suspense>
         </CardContent>
       </Card>
     </div>

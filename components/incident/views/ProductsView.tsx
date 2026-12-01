@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useIncidentStore } from '@/store/useIncidentStore';
 import { PlotlyChart } from '@/components/incident/PlotlyChart';
-import { parseOutageHrs, isMultiApp, chartBase } from '@/lib/incidentUtils';
+import { isMultiApp, chartBase, downtimeMinutes } from '@/lib/incidentUtils';
 import type { Incident } from '@/types/incident';
 
 const CARD_HEAD = 'flex justify-between items-start px-5 pt-[18px] pb-0';
@@ -24,7 +24,7 @@ function truncateName(name: string, maxLen = 42): string {
 function buildOutageHoursChart(data: Incident[]) {
   const byProdHrs: Record<string, number> = {};
   data.forEach((d) => {
-    byProdHrs[d.product] = (byProdHrs[d.product] || 0) + parseOutageHrs(d.downtime);
+    byProdHrs[d.product] = (byProdHrs[d.product] || 0) + downtimeMinutes(d) / 60;
   });
   const ph = Object.entries(byProdHrs)
     .filter(([, v]) => v > 0)
@@ -87,7 +87,7 @@ function buildSummaryData(data: Incident[]) {
   const maxCnt = topCnt[0]?.[1] || 1;
 
   const byProdHrs: Record<string, number> = {};
-  data.forEach((d) => { byProdHrs[d.product] = (byProdHrs[d.product] || 0) + parseOutageHrs(d.downtime); });
+  data.forEach((d) => { byProdHrs[d.product] = (byProdHrs[d.product] || 0) + downtimeMinutes(d) / 60; });
   const ph = Object.entries(byProdHrs).sort((a, b) => b[1] - a[1]);
   const maxHrs = ph[0]?.[1] || 1;
 
@@ -130,7 +130,7 @@ function SummaryGrid({ data, label }: { data: ReturnType<typeof buildSummaryData
         </div>
       </div>
       <div className="border border-border rounded-2xl p-5 bg-card shadow-xs">
-        <div className="text-xs font-bold uppercase tracking-wide mb-3 text-muted-foreground">Outage Hours by {label}</div>
+        <div className="text-xs font-bold uppercase tracking-wide mb-3 text-muted-foreground">Hours to Mitigate by {label}</div>
         <div className="flex flex-col gap-2">
           {data.ph.map(([p, v]) => (
             <div key={p} className="flex justify-between items-center text-[13px]">
@@ -177,8 +177,8 @@ export function ProductsView() {
         <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
           <div className={CARD_HEAD}>
             <div>
-              <div className="text-sm font-bold text-foreground">Outage Hours by Product</div>
-              <div className="text-xs mt-0.5 text-muted-foreground">Total outage duration · log scale</div>
+              <div className="text-sm font-bold text-foreground">Time to Mitigate by Product</div>
+              <div className="text-xs mt-0.5 text-muted-foreground">Total hours, impact start → mitigated · log scale</div>
             </div>
             <span className={CARD_BADGE}>Impact</span>
           </div>
@@ -207,8 +207,8 @@ export function ProductsView() {
             <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
               <div className={CARD_HEAD}>
                 <div>
-                  <div className="text-sm font-bold text-foreground">Outage Hours by Product Pairing</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Total outage duration · log scale</div>
+                  <div className="text-sm font-bold text-foreground">Time to Mitigate by Product Pairing</div>
+                  <div className="text-xs mt-0.5 text-muted-foreground">Total hours, impact start → mitigated · log scale</div>
                 </div>
                 <span className={CARD_BADGE}>Impact</span>
               </div>

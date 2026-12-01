@@ -1,4 +1,4 @@
-import { boolean, date as pgDate, index, integer, pgTable, serial, text, time as pgTime, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const incidents = pgTable("incidents", {
@@ -9,21 +9,30 @@ export const incidents = pgTable("incidents", {
   lead: text("lead").notNull().default(""),
   severity: text("severity").notNull(),
   title: text("title").notNull(),
-  date: pgDate("date").notNull(),
-  startTime: pgTime("start_time").notNull(),
-  closeDate: pgDate("close_date").notNull(),
-  closeTime: pgTime("close_time").notNull(),
-  resolutionDate: pgDate("resolution_date").notNull(),
-  resolutionTime: pgTime("resolution_time").notNull(),
-  downtime: integer("downtime").notNull().default(0),
+  // Lifecycle timestamps (UTC). Only impactStart is required; null on the
+  // others means "still open" or "unknown". Durations are computed in code.
+  impactStart: timestamp("impact_start", { withTimezone: true }).notNull(),
+  detectedAt: timestamp("detected_at", { withTimezone: true }),
+  acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+  mitigatedAt: timestamp("mitigated_at", { withTimezone: true }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  // Where each timestamp came from: manual | betterstack | datadog | estimated
+  impactStartSource: text("impact_start_source").notNull().default("manual"),
+  detectedSource: text("detected_source").notNull().default("manual"),
+  acknowledgedSource: text("acknowledged_source").notNull().default("manual"),
+  mitigatedSource: text("mitigated_source").notNull().default("manual"),
+  resolvedSource: text("resolved_source").notNull().default("manual"),
   alerted: boolean("alerted").notNull().default(false),
   alertSrc: text("alert_src").notNull().default(""),
   cause: text("cause").notNull().default(""),
   dasCaused: boolean("das_caused").notNull().default(false),
+  rootCauseCategory: text("root_cause_category").default(""),
+  deployTriggered: boolean("deploy_triggered"), // null = unknown
+  postmortemUrl: text("postmortem_url").default(""),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 }, (t) => [
-  index("incidents_date_idx").on(t.date),
+  index("incidents_impact_start_idx").on(t.impactStart),
   index("incidents_product_idx").on(t.product),
   index("incidents_severity_idx").on(t.severity),
 ]);

@@ -1,6 +1,6 @@
 "use client";
 
-import { formatMinutes, parseOutageHrs } from "@/lib/incidentUtils";
+import { formatMinutes, downtimeMinutes, incidentTime, incidentDateLabel } from "@/lib/incidentUtils";
 import { useIncidentStore } from "@/store/useIncidentStore";
 import type { Incident } from "@/types/incident";
 import { useMemo, useState } from "react";
@@ -45,8 +45,8 @@ export function IncidentsView() {
     r = [...r].sort((a, b) => {
       let va: number | string | Date, vb: number | string | Date;
       if (sortCol === "date") {
-        va = new Date(a.date);
-        vb = new Date(b.date);
+        va = incidentTime(a);
+        vb = incidentTime(b);
       } else if (sortCol === "product") {
         va = a.product;
         vb = b.product;
@@ -54,8 +54,8 @@ export function IncidentsView() {
         va = ["P1", "P2", "P3", "P4"].indexOf(a.severity);
         vb = ["P1", "P2", "P3", "P4"].indexOf(b.severity);
       } else {
-        va = parseOutageHrs(a.downtime);
-        vb = parseOutageHrs(b.downtime);
+        va = downtimeMinutes(a) / 60;
+        vb = downtimeMinutes(b) / 60;
       }
       if (va < vb) return sortDir === "asc" ? -1 : 1;
       if (va > vb) return sortDir === "asc" ? 1 : -1;
@@ -87,7 +87,7 @@ export function IncidentsView() {
             <option value="date">Sort: Date</option>
             <option value="product">Sort: Product</option>
             <option value="severity">Sort: Severity</option>
-            <option value="downtime">Sort: Downtime hrs</option>
+            <option value="downtime">Sort: Time to mitigate</option>
           </select>
           <select
             value={sortDir}
@@ -109,7 +109,7 @@ export function IncidentsView() {
               <th className={TH}>Function</th>
               <th className={TH}>Sev</th>
               <th className={TH}>Incident</th>
-              <th className={TH}>Outage</th>
+              <th className={TH}>Time to Mitigate</th>
               <th className={TH}>Cause</th>
               <th className={TH}>Ownership</th>
               <th className={TH}>Alert</th>
@@ -118,12 +118,12 @@ export function IncidentsView() {
           <tbody>
             {rows.map((d, i) => (
               <tr key={d.id ?? i} className="hover:bg-secondary/50">
-                <td className={TD + " tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap"}>{d.date}</td>
+                <td className={TD + " tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap"}>{incidentDateLabel(d)}</td>
                 <td className={TD + " font-semibold"}>{d.product}</td>
                 <td className={TD + " text-muted-foreground text-xs"}>{d.function}</td>
                 <td className={TD}><span className={SEV_CLASS[d.severity]}>{d.severity}</span></td>
                 <td className={TD + " max-w-60"}>{d.title}</td>
-                <td className={TD + " tabular-nums text-xs font-medium"}>{formatMinutes(d.downtime)}</td>
+                <td className={TD + " tabular-nums text-xs font-medium"}>{formatMinutes(downtimeMinutes(d))}</td>
                 <td className={TD + " text-muted-foreground text-xs"}>{d.cause || "-"}</td>
                 <td className={TD}><span className={d.dasCaused ? CHIP.internal : CHIP.external}>{d.dasCaused ? "Internal" : "External"}</span></td>
                 <td className={TD}><span className={d.alerted ? CHIP.yes : CHIP.no}>{d.alerted ? "Yes" : "No"}</span></td>
