@@ -2,8 +2,9 @@ import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import type { Incident, IncidentView } from '@/types/incident';
 import { incidentMonth, incidentYear } from '@/lib/incidentUtils';
+import { reportingYear } from '@/lib/reportingTimezone';
 
-const CURRENT_YEAR = String(new Date().getFullYear());
+const CURRENT_YEAR = String(reportingYear()); // Phoenix year
 
 interface IncidentFilters {
   year: string;

@@ -80,18 +80,24 @@ describe("getTimestampOrderWarnings", () => {
     impactStart: "2026-03-10T16:00:00.000Z",
     detectedAt: "2026-03-10T16:04:00.000Z",
     acknowledgedAt: "2026-03-10T16:10:00.000Z",
+    engagedAt: "2026-03-10T16:20:00.000Z",
     mitigatedAt: "2026-03-10T16:45:00.000Z",
     resolvedAt: "2026-03-10T20:00:00.000Z",
   };
   it("no warnings for a well-ordered incident", () => expect(getTimestampOrderWarnings(ok)).toEqual([]));
   it("no warnings for an open incident (nulls skip the checks)", () => {
     expect(
-      getTimestampOrderWarnings({ impactStart: ok.impactStart, detectedAt: null, acknowledgedAt: null, mitigatedAt: null, resolvedAt: null })
+      getTimestampOrderWarnings({ impactStart: ok.impactStart, detectedAt: null, acknowledgedAt: null, engagedAt: null, mitigatedAt: null, resolvedAt: null })
     ).toEqual([]);
   });
   it("warns when resolved is before mitigated", () => {
     expect(getTimestampOrderWarnings({ ...ok, resolvedAt: "2026-03-10T16:30:00.000Z" })).toEqual([
       "Resolved is before mitigated.",
+    ]);
+  });
+  it("warns when engaged is before acknowledged", () => {
+    expect(getTimestampOrderWarnings({ ...ok, engagedAt: "2026-03-10T16:05:00.000Z" })).toEqual([
+      "Engaged is before acknowledged.",
     ]);
   });
   it("equal timestamps are fine", () => {
@@ -115,17 +121,17 @@ describe("formatDurationMs", () => {
 describe("sample incidents (hand-calculated)", () => {
   const iso = (d: string, hm: string) => `${d}T${hm}:00.000Z`;
   const samples: IncidentTimestamps[] = [
-    { impactStart: iso("2026-03-10", "16:00"), detectedAt: iso("2026-03-10", "16:04"), acknowledgedAt: iso("2026-03-10", "16:10"), mitigatedAt: iso("2026-03-10", "16:45"), resolvedAt: iso("2026-03-10", "20:00") },
-    { impactStart: iso("2026-03-14", "15:00"), detectedAt: iso("2026-03-15", "15:00"), acknowledgedAt: iso("2026-03-15", "15:20"), mitigatedAt: iso("2026-03-15", "17:00"), resolvedAt: iso("2026-03-17", "18:00") },
-    { impactStart: iso("2026-03-25", "18:30"), detectedAt: null, acknowledgedAt: null, mitigatedAt: null, resolvedAt: null },
-    { impactStart: iso("2026-03-20", "22:10"), detectedAt: iso("2026-03-20", "22:12"), acknowledgedAt: iso("2026-03-20", "22:15"), mitigatedAt: iso("2026-03-20", "22:40"), resolvedAt: iso("2026-03-21", "17:00") },
-    { impactStart: iso("2026-04-02", "14:00"), detectedAt: iso("2026-04-02", "14:10"), acknowledgedAt: iso("2026-04-02", "14:15"), mitigatedAt: iso("2026-04-02", "16:00"), resolvedAt: iso("2026-04-02", "15:00") },
+    { impactStart: iso("2026-03-10", "16:00"), detectedAt: iso("2026-03-10", "16:04"), acknowledgedAt: iso("2026-03-10", "16:10"), engagedAt: iso("2026-03-10", "16:15"), mitigatedAt: iso("2026-03-10", "16:45"), resolvedAt: iso("2026-03-10", "20:00") },
+    { impactStart: iso("2026-03-14", "15:00"), detectedAt: iso("2026-03-15", "15:00"), acknowledgedAt: iso("2026-03-15", "15:20"), engagedAt: iso("2026-03-15", "16:00"), mitigatedAt: iso("2026-03-15", "17:00"), resolvedAt: iso("2026-03-17", "18:00") },
+    { impactStart: iso("2026-03-25", "18:30"), detectedAt: null, acknowledgedAt: null, engagedAt: null, mitigatedAt: null, resolvedAt: null },
+    { impactStart: iso("2026-03-20", "22:10"), detectedAt: iso("2026-03-20", "22:12"), acknowledgedAt: iso("2026-03-20", "22:15"), engagedAt: iso("2026-03-20", "22:20"), mitigatedAt: iso("2026-03-20", "22:40"), resolvedAt: iso("2026-03-21", "17:00") },
+    { impactStart: iso("2026-04-02", "14:00"), detectedAt: iso("2026-04-02", "14:10"), acknowledgedAt: iso("2026-04-02", "14:15"), engagedAt: iso("2026-04-02", "14:20"), mitigatedAt: iso("2026-04-02", "16:00"), resolvedAt: iso("2026-04-02", "15:00") },
   ];
   const r = summarizeIncidents(samples);
 
   it("per-incident durations for row 4", () => {
     expect(getIncidentDurations(samples[3])).toEqual({
-      mttd: 2 * MIN, mtta: 3 * MIN, timeToMitigate: 30 * MIN, timeToResolve: 18 * HOUR + 50 * MIN,
+      mttd: 2 * MIN, mtta: 3 * MIN, timeToEngage: 5 * MIN, timeToMitigate: 30 * MIN, timeToResolve: 18 * HOUR + 50 * MIN,
     });
   });
   // MTTD minutes: 4, 1440, 2, 10 -> sorted 2, 4, 10, 1440
@@ -135,6 +141,10 @@ describe("sample incidents (hand-calculated)", () => {
   // MTTA minutes: 6, 20, 3, 5 -> sorted 3, 5, 6, 20
   it("MTTA: n 4, median 5.5m, mean 8.5m, p90 20m", () => {
     expect(r.mtta).toEqual({ n: 4, median: 5.5 * MIN, mean: 8.5 * MIN, p90: 20 * MIN, negativeCount: 0 });
+  });
+  // Time to engage minutes: 5, 40, 5, 5 -> sorted 5, 5, 5, 40
+  it("Time to engage: n 4, median 5m, mean 13.75m, p90 40m", () => {
+    expect(r.timeToEngage).toEqual({ n: 4, median: 5 * MIN, mean: 13.75 * MIN, p90: 40 * MIN, negativeCount: 0 });
   });
   // Time to mitigate minutes: 45, 1560, 30, 120 -> sorted 30, 45, 120, 1560
   it("Time to mitigate: n 4, median 82.5m, mean 438.75m, p90 1560m", () => {

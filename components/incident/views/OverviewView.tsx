@@ -2,6 +2,8 @@
 
 import { PlotlyChart } from '@/components/incident/PlotlyChart';
 import { CHART_COLORS, chartBase, formatMinutes, isMultiApp, downtimeMinutes, outageMinutes, incidentTime, incidentMonth, incidentDateLabel } from '@/lib/incidentUtils';
+import { detectionMethodLabel } from '@/lib/incidentClassification';
+import { reportingYear } from '@/lib/reportingTimezone';
 import { useIncidentStore } from '@/store/useIncidentStore';
 import type { Incident } from '@/types/incident';
 import { useMemo, useState } from 'react';
@@ -229,7 +231,7 @@ export function OverviewView() {
     const q = search.toLowerCase();
     const rows = singleApp.filter((d) =>
       !q || d.title.toLowerCase().includes(q) || d.product.toLowerCase().includes(q) ||
-      d.function.toLowerCase().includes(q) || (d.cause || '').toLowerCase().includes(q) || (d.alertSrc || '').toLowerCase().includes(q)
+      d.function.toLowerCase().includes(q) || (d.cause || '').toLowerCase().includes(q) || detectionMethodLabel(d.detectionMethod).toLowerCase().includes(q)
     );
     return sortRows(rows, sortCol, sortDir);
   }, [singleApp, search, sortCol, sortDir]);
@@ -238,7 +240,7 @@ export function OverviewView() {
     const q = maSearch.toLowerCase();
     const rows = multiApp.filter((d) =>
       !q || d.title.toLowerCase().includes(q) || d.product.toLowerCase().includes(q) ||
-      d.function.toLowerCase().includes(q) || (d.cause || '').toLowerCase().includes(q) || (d.alertSrc || '').toLowerCase().includes(q)
+      d.function.toLowerCase().includes(q) || (d.cause || '').toLowerCase().includes(q) || detectionMethodLabel(d.detectionMethod).toLowerCase().includes(q)
     );
     return sortRows(rows, maSortCol, maSortDir);
   }, [multiApp, maSearch, maSortCol, maSortDir]);
@@ -370,7 +372,7 @@ export function OverviewView() {
         <div className="max-h-120 overflow-auto">
           <table className="w-full border-collapse">
             <thead><tr>
-              {['Date', 'Product', 'Function', 'Sev', 'Incident Title', 'Time to Resolve', 'Time to Mitigate', 'Root Cause', 'Ownership', 'Alert', 'Alerted Via', 'DAS Caused'].map((h) => (
+              {['Date', 'Product', 'Function', 'Sev', 'Incident Title', 'Time to Resolve', 'Time to Mitigate', 'Root Cause', 'Ownership', 'Alert', 'Detected Via', 'DAS Caused'].map((h) => (
                 <th key={h} className={TH}>{h}</th>
               ))}
             </tr></thead>
@@ -387,7 +389,7 @@ export function OverviewView() {
                   <td className={TD + ' text-muted-foreground text-xs'}>{d.cause || '-'}</td>
                   <td className={TD}><span className={d.dasCaused ? CHIP.internal : CHIP.external}>{d.dasCaused ? 'Internal' : 'External'}</span></td>
                   <td className={TD}><span className={d.alerted ? CHIP.yes : CHIP.no}>{d.alerted ? 'Yes' : 'No'}</span></td>
-                  <td className={TD + ' text-muted-foreground text-xs'}>{d.alertSrc || '-'}</td>
+                  <td className={TD + ' text-muted-foreground text-xs'}>{detectionMethodLabel(d.detectionMethod)}</td>
                   <td className={TD}><span className={d.dasCaused ? CHIP.internal : CHIP.no}>{d.dasCaused ? 'Yes' : 'No'}</span></td>
                 </tr>
               ))}
@@ -396,7 +398,7 @@ export function OverviewView() {
         </div>
         <div className="flex justify-between px-5 py-2.5 text-xs border-t border-border text-muted-foreground">
           <span>{tableRows.length} incident{tableRows.length !== 1 ? 's' : ''}</span>
-          <span>DAS Incident Log · {filters.year || new Date().getFullYear()}</span>
+          <span>DAS Incident Log · {filters.year || reportingYear()}</span>
         </div>
       </div>
 
@@ -527,7 +529,7 @@ export function OverviewView() {
             <div className="max-h-120 overflow-auto">
               <table className="w-full border-collapse">
                 <thead><tr>
-                  {['Date', 'Products Affected', 'Function', 'Sev', 'Incident Title', 'Time to Resolve', 'Time to Mitigate', 'Root Cause', 'Ownership', 'Alert', 'Alerted Via', 'DAS Caused'].map((h) => (
+                  {['Date', 'Products Affected', 'Function', 'Sev', 'Incident Title', 'Time to Resolve', 'Time to Mitigate', 'Root Cause', 'Ownership', 'Alert', 'Detected Via', 'DAS Caused'].map((h) => (
                     <th key={h} className={TH}>{h}</th>
                   ))}
                 </tr></thead>
@@ -544,7 +546,7 @@ export function OverviewView() {
                       <td className={TD + ' text-muted-foreground text-xs'}>{d.cause || '-'}</td>
                       <td className={TD}><span className={d.dasCaused ? CHIP.internal : CHIP.external}>{d.dasCaused ? 'Internal' : 'External'}</span></td>
                       <td className={TD}><span className={d.alerted ? CHIP.yes : CHIP.no}>{d.alerted ? 'Yes' : 'No'}</span></td>
-                      <td className={TD + ' text-muted-foreground text-xs'}>{d.alertSrc || '-'}</td>
+                      <td className={TD + ' text-muted-foreground text-xs'}>{detectionMethodLabel(d.detectionMethod)}</td>
                       <td className={TD}><span className={d.dasCaused ? CHIP.internal : CHIP.no}>{d.dasCaused ? 'Yes' : 'No'}</span></td>
                     </tr>
                   ))}
@@ -553,7 +555,7 @@ export function OverviewView() {
             </div>
             <div className="flex justify-between px-5 py-2.5 text-xs border-t border-border text-muted-foreground">
               <span>{maTableRows.length} incident{maTableRows.length !== 1 ? 's' : ''}</span>
-              <span>DAS Incident Log · {filters.year || new Date().getFullYear()}</span>
+              <span>DAS Incident Log · {filters.year || reportingYear()}</span>
             </div>
           </div>
         </>

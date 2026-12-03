@@ -1,7 +1,7 @@
 "use client";
 
 import { IncidentModal } from "@/components/incident/IncidentModal";
-import { useAcknowledgeIncident, useDeleteIncident, useIncidents } from "@/hooks/useIncidents";
+import { useAcknowledgeIncident, useDeleteIncident, useEngageIncident, useIncidents } from "@/hooks/useIncidents";
 import { formatMinutes, getProducts, getYears, downtimeMinutes, outageMinutes, incidentTime, incidentYear } from "@/lib/incidentUtils";
 import { getTimestampOrderWarnings } from "@/lib/incidentMetrics";
 import type { Incident } from "@/types/incident";
@@ -15,7 +15,9 @@ import {
   ChevronsUpDown,
   FileText,
   Pencil,
+  Play,
   Plus,
+  Repeat2,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -68,6 +70,7 @@ export const IncidentManagementTable = () => {
   const { data: incidents = [], isLoading, error } = useIncidents();
   const deleteIncident = useDeleteIncident();
   const acknowledge = useAcknowledgeIncident();
+  const engage = useEngageIncident();
 
   const [search, setSearch] = useState("");
   const [filterYear, setFilterYear] = useState("");
@@ -310,6 +313,25 @@ export const IncidentManagementTable = () => {
                           </span>
                         ) : null;
                       })()}
+                      {d.recurring && (() => {
+                        // Recurring: same root cause as an earlier incident. When the
+                        // earlier one is linked, the icon opens it.
+                        const related = incidents.find((x) => x.id === d.relatedIncidentId);
+                        return related ? (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(related)}
+                            title={`Recurring. Related to #${related.id}: ${related.title}`}
+                            className="inline-flex mr-1 -mt-0.5 align-middle text-[#d66a06] hover:opacity-70"
+                          >
+                            <Repeat2 size={14} aria-label="Recurring, open related incident" />
+                          </button>
+                        ) : (
+                          <span title="Recurring (no earlier incident linked)" className="inline-flex mr-1 -mt-0.5 align-middle text-muted-foreground">
+                            <Repeat2 size={14} aria-label="Recurring" />
+                          </span>
+                        );
+                      })()}
                       {d.title}
                     </td>
                     <td className={TD + " tabular-nums text-xs font-medium whitespace-nowrap"}>{formatMinutes(outageMinutes(d))}</td>
@@ -340,6 +362,16 @@ export const IncidentManagementTable = () => {
                             title="Acknowledge (stamps the time now)"
                           >
                             <BellRing size={13} />
+                          </button>
+                        )}
+                        {!d.engagedAt && d.id != null && (
+                          <button
+                            onClick={() => engage.mutate(d.id!)}
+                            disabled={engage.isPending && engage.variables === d.id}
+                            className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-[#d66a06] transition-colors disabled:opacity-50"
+                            title="Start response (stamps the engaged time now)"
+                          >
+                            <Play size={13} />
                           </button>
                         )}
                         <button

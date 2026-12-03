@@ -47,3 +47,6 @@ next-env.d.ts
 # editor / local tooling
 .vs/
 .claude/settings.local.json
+
+# downloaded copies of env files (contain secrets)
+*.download

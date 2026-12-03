@@ -1,4 +1,4 @@
-import { boolean, index, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, serial, text, timestamp, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const incidents = pgTable("incidents", {
@@ -14,20 +14,31 @@ export const incidents = pgTable("incidents", {
   impactStart: timestamp("impact_start", { withTimezone: true }).notNull(),
   detectedAt: timestamp("detected_at", { withTimezone: true }),
   acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+  engagedAt: timestamp("engaged_at", { withTimezone: true }),
   mitigatedAt: timestamp("mitigated_at", { withTimezone: true }),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   // Where each timestamp came from: manual | betterstack | datadog | estimated
   impactStartSource: text("impact_start_source").notNull().default("manual"),
   detectedSource: text("detected_source").notNull().default("manual"),
   acknowledgedSource: text("acknowledged_source").notNull().default("manual"),
+  engagedSource: text("engaged_source").notNull().default("manual"),
   mitigatedSource: text("mitigated_source").notNull().default("manual"),
   resolvedSource: text("resolved_source").notNull().default("manual"),
-  alerted: boolean("alerted").notNull().default(false),
-  alertSrc: text("alert_src").notNull().default(""),
+  // Classification. Enum-like values are plain text validated by Zod (not
+  // Postgres enums), so adding a value later needs no migration.
+  audience: text("audience").notNull(),                // internal | external | both
+  impactLevel: text("impact_level").notNull(),         // none | degraded | outage
+  detectionMethod: text("detection_method").notNull(), // datadog | betterstack | internal_tooling | internal_team_member | client_report | partner_report
+  detectionDetail: text("detection_detail").default(""),
   cause: text("cause").notNull().default(""),
+  rootCauseCategory: text("root_cause_category").notNull().default("unknown"),
+  vendor: text("vendor").default(""),
   dasCaused: boolean("das_caused").notNull().default(false),
-  rootCauseCategory: text("root_cause_category").default(""),
   deployTriggered: boolean("deploy_triggered"), // null = unknown
+  // Recurring = the same underlying root cause caused an earlier incident.
+  recurring: boolean("recurring").notNull().default(false),
+  // Optional link to that earlier incident. Deleting it clears the link.
+  relatedIncidentId: integer("related_incident_id").references((): AnyPgColumn => incidents.id, { onDelete: "set null" }),
   postmortemUrl: text("postmortem_url").default(""),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
@@ -35,6 +46,7 @@ export const incidents = pgTable("incidents", {
   index("incidents_impact_start_idx").on(t.impactStart),
   index("incidents_product_idx").on(t.product),
   index("incidents_severity_idx").on(t.severity),
+  index("incidents_related_incident_idx").on(t.relatedIncidentId),
 ]);
 
 export const users = pgTable("users", {

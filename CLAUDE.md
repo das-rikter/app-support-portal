@@ -15,10 +15,10 @@ npm test          # Run unit tests (Vitest)
 npm run db:generate  # Generate Drizzle schema migrations (interactive: the user must run it in their own terminal; always answer "create" for new columns)
 npm run db:migrate   # Run pending database migrations
 npm run db:studio    # Launch Drizzle Studio UI
-npm run db:seed      # Insert 5 fake [SAMPLE] incidents
+npm run db:seed      # Insert 7 fake [SAMPLE] incidents
 ```
 
-Tests use Vitest 3 (pinned below 5, because Vitest 5 requires `@types/node` ≥ 22 and the project uses 20). Test files sit next to the code as `*.test.ts`. `vitest.config.ts` maps the `@/` alias. Tests cover pure logic only (`lib/incidentMetrics.ts`, `lib/incidentUtils.ts`); there are no component or API tests.
+Tests use Vitest 3 (pinned below 5, because Vitest 5 requires `@types/node` ≥ 22 and the project uses 20). Test files sit next to the code as `*.test.ts`. `vitest.config.ts` maps the `@/` alias. Tests cover pure logic only (`lib/incidentMetrics.ts`, `lib/incidentUtils.ts`, `lib/dateRanges.ts`); there are no component or API tests. Date tests set `process.env.TZ` to a non-Phoenix zone on purpose, to prove reporting math uses America/Phoenix.
 
 ## Architecture
 
@@ -33,18 +33,18 @@ This is a Next.js App Router application using route groups:
 |-------|-------------|
 | `/` | Better Stack uptime dashboard — fetches from `/api/betterstack/monitors`, shows per-group/monitor status, auto-refreshes every 60s |
 | `/status` | Partner Status dashboard — live third-party vendor status (infrastructure + ad platforms); fetches from `/api/vendor-status`, auto-refreshes every 5 min |
-| `/incident-tracking` | Incident analytics with filtering (Overview, Product & Ownership, Process & Reliability, All Incidents tabs); Process & Reliability holds the MTTD/MTTA/time-to-mitigate/time-to-resolve cards |
+| `/incident-tracking` | Incident analytics with filtering (Overview, Product & Ownership, Process & Reliability, All Incidents tabs); Process & Reliability holds the MTTD / MTTA / time-to-engage / time-to-mitigate / time-to-resolve cards |
 | `/weekly-bug-report` | Weekly bug report view with Jira integration |
 | `/cdxp-job-status` | CDXP SSIS job health dashboard — queries etl01/SSISDB via `mssql`, shows per-job cards with sparklines, running jobs, and recent failures; auto-refreshes every 5 min |
 | `/admin/users` | User management: role change, delete (Admin only) |
-| `/admin/incident-management` | Full incident CRUD table (Admin only): Add/Edit modal, Acknowledge button, postmortem link column |
+| `/admin/incident-management` | Full incident CRUD table (Admin only): Add/Edit modal (quick start + full form), Acknowledge and Start response buttons, recurring indicator, postmortem link column |
 
 **Authentication** uses NextAuth v5 (beta) with Microsoft Entra ID. The `auth()` server function gates protected layouts. The JWT callback in `lib/auth.ts` upserts the user into the database on sign-in and assigns Admin/Viewer roles — users in `AUTH_ADMIN_EMAILS` (comma-separated env var) get the Admin role; all others get Viewer. Role is stored in the JWT token and `session.user.role`.
 
-**Database** uses PostgreSQL with Drizzle ORM. Schema is in `db/schema.ts` (incidents + users tables). Connection singleton is in `db/index.ts`. Config is in `drizzle.config.ts`. Seed script at `db/seed.ts` inserts 5 clearly fake `[SAMPLE]` incidents from `lib/incidentData.ts` (alert-detected, partner-reported, open, deploy-triggered, out-of-order). DB helper functions are in `lib/incidentDb.ts` (`rowToIncident` converts Drizzle `Date`s to ISO strings). The `users` table stores each user's role on first sign-in; after that the stored role wins over `AUTH_ADMIN_EMAILS`.
+**Database** uses PostgreSQL with Drizzle ORM. Schema is in `db/schema.ts` (incidents + users tables). Connection singleton is in `db/index.ts`. Config is in `drizzle.config.ts`. Seed script at `db/seed.ts` inserts 7 clearly fake `[SAMPLE]` incidents from `lib/incidentData.ts` (alert-detected, partner-reported, open, deploy-triggered, out-of-order, no-impact, and a recurrence linked to an earlier sample in a second pass). DB helper functions are in `lib/incidentDb.ts` (`rowToIncident` converts Drizzle `Date`s to ISO strings). The `users` table stores each user's role on first sign-in; after that the stored role wins over `AUTH_ADMIN_EMAILS`.
 
 **Data fetching** uses TanStack React Query. Custom hooks in `hooks/` encapsulate query/mutation logic:
-- `hooks/useIncidents.ts` — `useIncidents`, `useCreateIncident`, `useUpdateIncident`, `useDeleteIncident` (calls internal `/api/incidents` routes)
+- `hooks/useIncidents.ts` — `useIncidents`, `useCreateIncident`, `useUpdateIncident`, `useDeleteIncident`, `useAcknowledgeIncident`, `useEngageIncident`, `useIncidentCauses` (calls internal `/api/incidents` routes). Create/update/delete invalidate everything under the `incidents` key so cause suggestions refresh too
 - `hooks/useUsers.ts` — `useUsers`, `useUpdateUserRole`, `useDeleteUser`
 - `hooks/useBugReports.ts`, `hooks/useBugMetrics.ts` — bug report data and metrics
 - `hooks/useJiraIssues.ts` — Jira issue fetching
@@ -68,24 +68,29 @@ The `QueryProvider` is set up in `components/providers/QueryProvider.tsx`.
 
 ## Incident Schema and Metrics
 
-Lifecycle timestamps are `timestamptz` (UTC) in the DB and ISO strings in the API, the `Incident` type and `IncidentForm`. Only `impact_start` is required; null means open or unknown.
+Design and decisions: `docs/incident-schema-v2-plan.md` (rev 2; read its Status note first). Lifecycle timestamps are `timestamptz` (UTC) in the DB and ISO strings in the API, the `Incident` type and `IncidentForm`. Only `impact_start` is required; null means open or unknown.
 
 | Field | Meaning |
 |---|---|
-| `impact_start` | When users were first affected (often an estimate, sometimes known only from the postmortem) |
-| `detected_at` | First signal reached a human or system that triggered response (alert fired, or partner or client reported it) |
-| `acknowledged_at` | A human began responding. Silent in tooling, so manual by nature |
+| `impact_start` | When users were first affected, or when the degradation began for no-impact incidents. Required. Often an estimate |
+| `detected_at` | First signal reached a human or system that triggered response (alert fired, or someone reported it) |
+| `acknowledged_at` | A human saw the signal and took ownership (can be from a phone). Manual by nature |
+| `engaged_at` | A human actually began validating and responding (roughly when the Pre-NOC/NOC channel opens) |
 | `mitigated_at` | User impact ended (rollback, failover, restart) |
 | `resolved_at` | Cause fixed and incident closed |
 
 - Each timestamp has a `*_source` text column: `manual | betterstack | datadog | estimated` (default `manual`; values in `TIMESTAMP_SOURCES`, `types/incident.ts`).
-- Also: `root_cause_category` (free text with `<datalist>` suggestions from `lib/rootCauseCategories.ts`, which is a deliberately empty placeholder until the real list arrives; do not invent categories), `deploy_triggered` (nullable boolean, null = unknown), `postmortem_url` (https or empty).
-- **Metrics are computed in code, never stored** (`lib/incidentMetrics.ts`): MTTD = detected − impact_start, MTTA = acknowledged − detected, time to mitigate = mitigated − impact_start, time to resolve = resolved − impact_start. Report median, p90 (nearest-rank), mean and n; nulls excluded per metric; cards say "insufficient data" for n < 3. Never label anything plain "MTTR".
+- **Classification** values live in `lib/incidentClassification.ts` (`audience`, `impact_level`, `detection_method`, with labels) and `lib/rootCauseCategories.ts` (7 categories with descriptions; default `unknown`). They are text columns validated by Zod, not Postgres enums, so adding a value needs no migration.
+- `alerted` and `alert_src` were dropped. `alerted` is **derived** in `rowToIncident` via `isAlerted(detectionMethod)` (datadog, betterstack, internal_tooling).
+- `recurring` = same underlying root cause as an earlier incident. `related_incident_id` (FK, `ON DELETE SET NULL`) is optional; Zod `superRefine` requires `recurring` when it is set, and `app/api/incidents/validateRelated.ts` checks in POST/PUT that it is not self, exists, and started earlier (400 otherwise). These are real validation, unlike the order checks.
+- **Metrics are computed in code, never stored** (`lib/incidentMetrics.ts`): MTTD = detected − impact_start, MTTA = acknowledged − detected, time to engage = engaged − acknowledged, time to mitigate = mitigated − impact_start, time to resolve = resolved − impact_start. Report median, p90 (nearest-rank), mean and n; nulls excluded per metric; cards say "insufficient data" for n < 3. Never label anything plain "MTTR".
 - Negative durations are kept in the stats and counted in `negativeCount` so the UI can flag them. Process & Reliability lists every incident with order warnings above the cards; Admins get a "Fix" link to `/admin/incident-management?edit=<id>`, which `IncidentManagementTable` reads with `useSearchParams` (the page wraps it in `<Suspense>`, as Next.js requires) to open the edit modal.
+- **Order checks are warnings, not errors** (`getTimestampOrderWarnings`), decided by Cameron on 2026-12-01 even though plan rev 2 says `superRefine`. Do not move them into Zod: that would make the server reject the save.
 - UI labels: hour totals from `downtimeMinutes` say "Time to Mitigate", from `outageMinutes` say "Time to Resolve". Do not reintroduce "Downtime" / "Outage" / "MTTR" labels.
-- **Order checks are warnings, not errors** (`getTimestampOrderWarnings`). Do not move them into Zod: that would make the server reject the save.
-- Chart helpers in `lib/incidentUtils.ts`: `incidentYear` / `incidentMonth` / `incidentDateLabel` group by the **browser's local time**, not UTC. `downtimeMinutes` (impact → mitigated) and `outageMinutes` (impact → resolved) return 0 for open or out-of-order incidents so chart totals never go negative.
-- The modal's time input is typed text with one-minute precision (`normalizeTypedTime` in `IncidentModal.tsx`). Local date + time convert to ISO with `new Date(y, m, d, h, min).toISOString()`.
+- **Reporting time zone is America/Phoenix** (`REPORTING_TIME_ZONE` in `lib/reportingTimezone.ts`; never hardcode `-7`). `zonedParts()` reads Phoenix wall-clock parts with `Intl`; `zonedTimeToInstant()` goes the other way. `incidentYear` / `incidentMonth` / `incidentDateLabel` in `lib/incidentUtils.ts` and the store's default year use it. Form input and display stay in the browser's local time.
+- `lib/dateRanges.ts`: `getRange(preset, now, custom?)` for `3m | 6m | 12m | ytd | custom` (half-open `[start, end)`; custom end date inclusive; throws `RangeError` for invalid custom ranges), `previousPeriod`, `isInRange`, `monthKey`, `monthsInRange`. Always pass `now` in.
+- `downtimeMinutes` (impact → mitigated) and `outageMinutes` (impact → resolved) return 0 for open or out-of-order incidents so chart totals never go negative.
+- The modal (`IncidentModal.tsx`) opens new incidents in **quick start** (title, product, severity, impact start and detected defaulting to now, detection method, audience, impact level); "Show full form" reveals the rest. Times are typed text with one-minute precision (`normalizeTypedTime`); local date + time convert to ISO with `new Date(y, m, d, h, min).toISOString()`.
 
 ## API Routes
 
@@ -95,6 +100,8 @@ Lifecycle timestamps are `timestamptz` (UTC) in the DB and ISO strings in the AP
 | `/api/incidents` | GET, POST | List all, newest `impact_start` first; POST is Admin only |
 | `/api/incidents/[id]` | GET, PUT, DELETE | PUT/DELETE are Admin only |
 | `/api/incidents/[id]/acknowledge` | POST | Admin only. Sets `acknowledged_at = now()` once via a single conditional UPDATE (`WHERE acknowledged_at IS NULL`); idempotent, never overwrites |
+| `/api/incidents/[id]/engage` | POST | Admin only. "Start response": same pattern for `engaged_at` |
+| `/api/incidents/causes` | GET | Distinct non-empty `cause` values with counts, most used first (form suggestions) |
 | `/api/users` | GET | Admin only |
 | `/api/users/[id]` | PUT, DELETE | Role update, delete; Admin only; self-delete prevented |
 | `/api/betterstack/monitors` | GET | Proxies Better Stack API with pagination |

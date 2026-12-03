@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { downtimeMinutes, incidentDateLabel, incidentMonth, incidentYear, outageMinutes } from "./incidentUtils";
 
-// Grouping must use the viewer's LOCAL time zone. Pin it to Phoenix (UTC-7,
-// no daylight saving) so the expected values below hold on any machine.
-process.env.TZ = "America/Phoenix";
+// Grouping uses the REPORTING time zone (America/Phoenix), whatever the
+// machine's zone is. Run as if in Tokyo to prove it.
+process.env.TZ = "Asia/Tokyo";
 
-describe("local-time calendar grouping", () => {
+describe("Phoenix calendar grouping", () => {
   // 6 PM Phoenix on Jan 31 = 01:00 UTC on Feb 1.
   const lateJan31 = { impactStart: "2027-02-01T01:00:00.000Z" };
 

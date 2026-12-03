@@ -6,7 +6,7 @@ An internal support portal for monitoring application uptime, tracking incidents
 
 - **Home — Internal Status Dashboard** — Live Better Stack uptime monitoring across 8 product groups with 7-day history grid, auto-refreshes every 60 seconds
 - **Partner Status** — Live third-party vendor status for infrastructure (Azure, AWS, Twilio, SendGrid, Mailgun) and advertising platforms; pulls from vendor RSS feeds and Statuspage APIs, auto-refreshes every 5 minutes
-- **Incident Tracking** — System of record for incidents: lifecycle timestamps (impact start → detected → acknowledged → mitigated → resolved), MTTD / MTTA / time to mitigate / time to resolve metrics, and full CRUD with Admin/Viewer role enforcement
+- **Incident Tracking** — System of record for incidents: lifecycle timestamps (impact start → detected → acknowledged → engaged → mitigated → resolved), classification (audience, impact, detection method, root cause, recurrence), MTTD / MTTA / time to engage / time to mitigate / time to resolve metrics, and full CRUD with Admin/Viewer role enforcement
 - **Weekly Bug Report** — Jira-integrated bug report view with metrics and filtering
 - **User Management** — Admin-only user role assignment and account management
 
@@ -34,7 +34,7 @@ npm install
 cp .env.example .env.local
 ```
 
-3. Run database migrations and seed sample data (5 fake `[SAMPLE]` incidents). For local Postgres, `docker compose -f docker-compose.dev.yml up -d` starts one that matches the example `DATABASE_URL`:
+3. Run database migrations and seed sample data (7 fake `[SAMPLE]` incidents). For local Postgres, `docker compose -f docker-compose.dev.yml up -d` starts one that matches the example `DATABASE_URL`:
 
 ```bash
 npm run db:migrate
@@ -82,7 +82,7 @@ npm test             # Run unit tests (Vitest)
 npm run db:generate  # Generate Drizzle schema migrations (interactive: run in your own terminal)
 npm run db:migrate   # Run pending database migrations
 npm run db:studio    # Launch Drizzle Studio (database browser)
-npm run db:seed      # Insert 5 fake [SAMPLE] incidents (lib/incidentData.ts)
+npm run db:seed      # Insert 7 fake [SAMPLE] incidents (lib/incidentData.ts)
 ```
 
 ## Tech Stack
@@ -102,35 +102,77 @@ npm run db:seed      # Insert 5 fake [SAMPLE] incidents (lib/incidentData.ts)
 
 ## Incident Data Model and Metrics
 
-Each incident records five lifecycle timestamps, stored as `timestamptz` (UTC). The form takes them in the viewer's local time.
+The full design is in [docs/incident-schema-v2-plan.md](docs/incident-schema-v2-plan.md).
+
+### Timestamps
+
+Six lifecycle timestamps, stored as `timestamptz` (UTC). The form takes them in the viewer's local time.
 
 | Field | Meaning |
 |---|---|
-| `impact_start` | When users were first affected. Required. Often an estimate, sometimes known only from the postmortem |
-| `detected_at` | First signal reached a human or system that triggered response (alert fired, or a partner or client reported it) |
-| `acknowledged_at` | A human began responding. Manual by nature: opening a Datadog alert records nothing. The **Acknowledge** button stamps it once and never overwrites it |
+| `impact_start` | When users were first affected, or when the degradation began for no-impact incidents. Required. Often an estimate |
+| `detected_at` | First signal reached a human or system that triggered response (alert fired, or someone reported it) |
+| `acknowledged_at` | A human saw the signal and took ownership (can be from a phone). Manual by nature |
+| `engaged_at` | A human actually began validating and responding (roughly when the Pre-NOC/NOC channel opens) |
 | `mitigated_at` | User impact ended (rollback, failover, restart) |
 | `resolved_at` | Cause fixed and incident closed |
 
 - A null timestamp means the incident is still open or the value is unknown.
+- Acknowledged and engaged are deliberately separate: someone can acknowledge at 11:15 from a phone and only engage at 12:00. The gap shows the cost of having no on-call coverage.
 - Every timestamp has a **source**: `manual`, `betterstack`, `datadog` or `estimated` (default `manual`).
-- Other fields: `root_cause_category` (free text; the category list is pending, see `lib/rootCauseCategories.ts`), `deploy_triggered` (yes / no / unknown), `postmortem_url` (https only).
+- The **Acknowledge now** and **Start response** buttons stamp `acknowledged_at` / `engaged_at` once and never overwrite them.
 
-**Metrics** are always computed in code (`lib/incidentMetrics.ts`), never stored:
+### Classification
+
+| Field | Values |
+|---|---|
+| `audience` | `internal`, `external`, `both`: who the affected service serves. Always filled |
+| `impact_level` | `none`, `degraded`, `outage`: whether users felt it. `none` incidents still count in the metrics |
+| `detection_method` | `datadog`, `betterstack`, `internal_tooling`, `internal_team_member`, `client_report`, `partner_report` (plus free-text `detection_detail`) |
+| `cause` | The specific root cause ("Disk space", "DNS"). Free text; the form suggests causes already in use |
+| `root_cause_category` | See the table below. Defaults to `unknown` |
+| `vendor` | Third party involved, as cause or trigger |
+| `das_caused` | Internally caused |
+| `deploy_triggered` | Yes / No / Unknown. True only for a release or deploy |
+| `recurring` | The **same underlying root cause** caused an earlier incident. Same symptom with a different cause is not recurring |
+| `related_incident_id` | Optional link to that earlier incident (it must have started earlier). Only allowed when `recurring` is checked |
+| `postmortem_url` | https only |
+
+"Alerted" is not stored: an incident counts as alerted when its detection method is Datadog, Better Stack or internal tooling.
+
+**Root-cause categories** (`lib/rootCauseCategories.ts`). The category is the cause the team could act on: if a vendor event led us to change settings and that change caused the incident, the category is `change` and `vendor` records the vendor.
+
+| Value | Label | Covers |
+|---|---|---|
+| `change` | Change | Code deploys, config changes, IaC/Terraform changes, DNS changes, new requirements we introduced |
+| `credentials_expiration` | Credentials & Expiration | Expired secrets, keys, licenses, certificates, passwords |
+| `infrastructure` | Infrastructure / Server | Server or host faults not caused by a change or capacity |
+| `capacity` | Capacity | Disk, memory, CPU, connection or quota exhaustion (saturation) |
+| `data` | Data / Database | Database faults, data pipeline problems |
+| `vendor` | Third-party / Vendor | Cloud provider outages, partner and vendor failures outside our control |
+| `unknown` | Unknown / Under investigation | Root cause not yet determined (the default) |
+
+### Metrics
+
+Always computed in code (`lib/incidentMetrics.ts`), never stored:
 
 | Metric | Calculation |
 |---|---|
 | MTTD | `detected_at - impact_start` |
 | MTTA | `acknowledged_at - detected_at` |
+| Time to engage | `engaged_at - acknowledged_at` |
 | Time to mitigate | `mitigated_at - impact_start` |
 | Time to resolve | `resolved_at - impact_start` |
 
 - The Process & Reliability tab shows median, p90, mean and n for each. An incident counts toward a metric once it has both timestamps that metric uses, so n can differ per metric. A metric needs n ≥ 3 to show.
 - p90 uses the nearest-rank method. With fewer than 10 incidents it equals the largest value.
 - Nothing is labeled plain "MTTR", because the name is ambiguous.
-- Timestamp order checks (detected ≥ impact start, acknowledged ≥ detected, mitigated ≥ impact start, resolved ≥ mitigated) are **warnings only**. The form shows them but still saves. Out-of-order durations stay in the metrics and are flagged on the cards.
-- Hour totals in the charts and tables are labeled "Time to Mitigate" (impact start → mitigated) or "Time to Resolve" (impact start → resolved). Month and year grouping uses the viewer's local time.
-- Incidents with out-of-order timestamps are listed above the metric cards. Admins get a **Fix →** link that opens the incident's edit modal (`/admin/incident-management?edit=<id>`), and the Incident Management table marks those rows with a ⚠ icon.
+- Timestamp order checks (detected ≥ impact start, acknowledged ≥ detected, engaged ≥ acknowledged, mitigated ≥ impact start, resolved ≥ mitigated) are **warnings only**: the form shows them but still saves. Out-of-order incidents stay in the metrics, are flagged on the cards, and are listed above them; Admins get a **Fix →** link that opens the incident's edit modal.
+- Hour totals in the charts and tables are labeled "Time to Mitigate" (impact start → mitigated) or "Time to Resolve" (impact start → resolved).
+
+### Reporting time zone
+
+All reporting (month and year grouping, range boundaries, "today", YTD) uses **America/Phoenix**, defined once in `lib/reportingTimezone.ts`, whatever the viewer's browser time zone is. An incident at 6:30 PM Phoenix on Jan 31 counts in January everywhere. Date ranges (last 3 / 6 / 12 months, YTD, custom, and the previous equal-length period) come from `lib/dateRanges.ts`.
 
 ## Roles
 

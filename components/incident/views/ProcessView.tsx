@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { useIncidentStore } from '@/store/useIncidentStore';
 import { PlotlyChart } from '@/components/incident/PlotlyChart';
 import { isMultiApp, MONTH_ORDER, CHART_COLORS, chartBase, incidentMonth } from '@/lib/incidentUtils';
+import { detectionMethodLabel } from '@/lib/incidentClassification';
 import { formatDurationMs, getTimestampOrderWarnings, summarizeIncidents, type MetricSummary } from '@/lib/incidentMetrics';
 import type { Incident } from '@/types/incident';
 
@@ -18,7 +19,7 @@ const CARD_BADGE = 'px-[10px] py-[5px] rounded-full text-[10px] font-extrabold u
 
 function buildAlertSourceChart(data: Incident[]) {
   const bySrc: Record<string, number> = {};
-  data.forEach((d) => { bySrc[d.alertSrc || 'Unknown'] = (bySrc[d.alertSrc || 'Unknown'] || 0) + 1; });
+  data.forEach((d) => { const m = detectionMethodLabel(d.detectionMethod); bySrc[m] = (bySrc[m] || 0) + 1; });
   const srcs = Object.entries(bySrc).sort((a, b) => b[1] - a[1]);
   return {
     data: [{
@@ -155,9 +156,10 @@ function MetricCards({ incidents }: { incidents: Incident[] }) {
   const m = useMemo(() => summarizeIncidents(incidents), [incidents]);
   return (
     <div className="mb-4">
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <MetricCard title="MTTD" definition="Impact start → detected" summary={m.mttd} />
         <MetricCard title="MTTA" definition="Detected → acknowledged" summary={m.mtta} />
+        <MetricCard title="Time to Engage" definition="Acknowledged → engaged" summary={m.timeToEngage} />
         <MetricCard title="Time to Mitigate" definition="Impact start → mitigated" summary={m.timeToMitigate} />
         <MetricCard title="Time to Resolve" definition="Impact start → resolved" summary={m.timeToResolve} />
       </div>
@@ -271,8 +273,8 @@ export function ProcessView() {
         <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
           <div className={CARD_HEAD}>
             <div>
-              <div className="text-sm font-bold text-foreground">How Were We Alerted?</div>
-              <div className="text-xs mt-0.5 text-muted-foreground">Detection channel breakdown</div>
+              <div className="text-sm font-bold text-foreground">How Was It Detected?</div>
+              <div className="text-xs mt-0.5 text-muted-foreground">Detection method breakdown</div>
             </div>
             <span className={CARD_BADGE}>Detection</span>
           </div>
@@ -304,8 +306,8 @@ export function ProcessView() {
             <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
               <div className={CARD_HEAD}>
                 <div>
-                  <div className="text-sm font-bold text-foreground">How Were We Alerted?</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Detection channel breakdown</div>
+                  <div className="text-sm font-bold text-foreground">How Was It Detected?</div>
+                  <div className="text-xs mt-0.5 text-muted-foreground">Detection method breakdown</div>
                 </div>
                 <span className={CARD_BADGE}>Detection</span>
               </div>

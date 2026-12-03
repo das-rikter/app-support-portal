@@ -1,7 +1,7 @@
 "use client";
 
 import { format, isValid, parse } from "date-fns";
-import { BellRing, CalendarIcon, ClockIcon, TriangleAlert } from "lucide-react";
+import { BellRing, CalendarIcon, ClockIcon, Play, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -18,7 +18,15 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { useAcknowledgeIncident, useCreateIncident, useUpdateIncident } from "@/hooks/useIncidents";
+import {
+  useAcknowledgeIncident,
+  useCreateIncident,
+  useEngageIncident,
+  useIncidentCauses,
+  useIncidents,
+  useUpdateIncident,
+} from "@/hooks/useIncidents";
+import { AUDIENCES, DETECTION_METHODS, IMPACT_LEVELS } from "@/lib/incidentClassification";
 import { incidentToFormValues } from "@/lib/incidentDb";
 import {
   formatDurationMs,
@@ -26,6 +34,7 @@ import {
   getTimestampOrderWarnings,
   type IncidentTimestamps,
 } from "@/lib/incidentMetrics";
+import { incidentDateLabel, incidentTime } from "@/lib/incidentUtils";
 import { ROOT_CAUSE_CATEGORIES } from "@/lib/rootCauseCategories";
 import { IncidentFormSchema, type IncidentForm } from "@/schemas";
 import { TIMESTAMP_SOURCES, type Incident, type TimestampSource } from "@/types/incident";
@@ -38,7 +47,16 @@ const labelCls = "text-xs font-semibold text-muted-foreground uppercase tracking
 const fieldCls = "flex flex-col gap-1" as const;
 const errMsgCls = "text-xs text-destructive" as const;
 
-const emptyForm = (): IncidentForm => ({
+// Form state is IncidentForm, except the three classification selects may be
+// "" (nothing picked yet). They start empty so the user makes a real choice;
+// Zod rejects "" on submit with "Pick a ...".
+type FormState = Omit<IncidentForm, "audience" | "impactLevel" | "detectionMethod"> & {
+  audience: IncidentForm["audience"] | "";
+  impactLevel: IncidentForm["impactLevel"] | "";
+  detectionMethod: IncidentForm["detectionMethod"] | "";
+};
+
+const emptyForm = (): FormState => ({
   product: "",
   function: "",
   owner: "",
@@ -50,30 +68,38 @@ const emptyForm = (): IncidentForm => ({
   impactStart: "",
   detectedAt: null,
   acknowledgedAt: null,
+  engagedAt: null,
   mitigatedAt: null,
   resolvedAt: null,
   impactStartSource: "manual",
   detectedSource: "manual",
   acknowledgedSource: "manual",
+  engagedSource: "manual",
   mitigatedSource: "manual",
   resolvedSource: "manual",
-  alerted: false,
-  alertSrc: "",
+  audience: "",
+  impactLevel: "",
+  detectionMethod: "",
+  detectionDetail: "",
   cause: "",
+  rootCauseCategory: "unknown",
+  vendor: "",
   dasCaused: false,
-  rootCauseCategory: "",
   deployTriggered: null,
+  recurring: false,
+  relatedIncidentId: null,
   postmortemUrl: "",
 });
 
-// The five lifecycle timestamps, in the order they appear in the form.
-// `key` is the ISO field, `sourceKey` is its source select.
+// The six lifecycle timestamps, in form order. `key` is the ISO field,
+// `sourceKey` its source select, `quick` = shown in quick start mode.
 const TIMESTAMP_FIELDS = [
-  { key: "impactStart", sourceKey: "impactStartSource", label: "Impact Start", required: true },
-  { key: "detectedAt", sourceKey: "detectedSource", label: "Detected", required: false },
-  { key: "acknowledgedAt", sourceKey: "acknowledgedSource", label: "Acknowledged", required: false },
-  { key: "mitigatedAt", sourceKey: "mitigatedSource", label: "Mitigated", required: false },
-  { key: "resolvedAt", sourceKey: "resolvedSource", label: "Resolved", required: false },
+  { key: "impactStart", sourceKey: "impactStartSource", label: "Impact Start", required: true, quick: true },
+  { key: "detectedAt", sourceKey: "detectedSource", label: "Detected", required: false, quick: true },
+  { key: "acknowledgedAt", sourceKey: "acknowledgedSource", label: "Acknowledged", required: false, quick: false },
+  { key: "engagedAt", sourceKey: "engagedSource", label: "Engaged (response started)", required: false, quick: false },
+  { key: "mitigatedAt", sourceKey: "mitigatedSource", label: "Mitigated", required: false, quick: false },
+  { key: "resolvedAt", sourceKey: "resolvedSource", label: "Resolved", required: false, quick: false },
 ] as const;
 
 type TimestampKey = (typeof TIMESTAMP_FIELDS)[number]["key"];
@@ -87,6 +113,7 @@ const emptyParts = (): AllParts => ({
   impactStart: { date: "", time: "" },
   detectedAt: { date: "", time: "" },
   acknowledgedAt: { date: "", time: "" },
+  engagedAt: { date: "", time: "" },
   mitigatedAt: { date: "", time: "" },
   resolvedAt: { date: "", time: "" },
 });
@@ -117,12 +144,19 @@ function partsToIso(p: Parts): string | null {
   return isNaN(local.getTime()) ? null : local.toISOString();
 }
 
+// A new incident starts with Impact Start and Detected set to "now".
+function newIncidentParts(): AllParts {
+  const now = isoToParts(new Date().toISOString());
+  return { ...emptyParts(), impactStart: now, detectedAt: now };
+}
+
 function incidentToParts(inc: Incident | null | undefined): AllParts {
-  if (!inc) return emptyParts();
+  if (!inc) return newIncidentParts();
   return {
     impactStart: isoToParts(inc.impactStart),
     detectedAt: isoToParts(inc.detectedAt),
     acknowledgedAt: isoToParts(inc.acknowledgedAt),
+    engagedAt: isoToParts(inc.engagedAt),
     mitigatedAt: isoToParts(inc.mitigatedAt),
     resolvedAt: isoToParts(inc.resolvedAt),
   };
@@ -290,39 +324,69 @@ interface Props {
 
 type FieldErrors = Partial<Record<keyof IncidentForm, string>>;
 
+// How an incident appears in the related-incident picker: "#12 · 2026-03-10 · Title".
+// The leading "#id" is what gets parsed back out.
+function relatedLabel(inc: Incident): string {
+  return `#${inc.id} · ${incidentDateLabel(inc)} · ${inc.title}`;
+}
+function parseRelatedId(text: string): number | null {
+  const m = text.trim().match(/^#(\d+)\b/);
+  return m ? Number(m[1]) : null;
+}
+
+const sectionCls = "col-span-2 text-xs font-bold uppercase tracking-wide text-foreground border-b border-border pb-1 mt-2" as const;
+const stampBtnCls =
+  "flex items-center gap-1 px-2 py-0.5 rounded-md border border-border text-xs font-semibold text-foreground hover:border-[#d66a06] hover:text-[#d66a06] transition-colors disabled:opacity-50" as const;
+const checkboxLabelCls = "flex items-center gap-2 cursor-pointer text-sm font-medium select-none" as const;
+const checkboxCls = "h-4 w-4 rounded accent-[#d66a06]" as const;
+
 export const IncidentModal = ({ open, onClose, editing }: Props) => {
   const isEdit = !!editing;
   const [prevEditing, setPrevEditing] = useState(editing);
-  const [form, setForm] = useState<IncidentForm>(() =>
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [form, setForm] = useState<FormState>(() =>
     editing ? incidentToFormValues(editing) : emptyForm()
   );
-  // Local date + time for each of the five timestamps (see TIMESTAMP_FIELDS).
+  // Local date + time for each of the six timestamps (see TIMESTAMP_FIELDS).
   const [parts, setParts] = useState<AllParts>(() => incidentToParts(editing));
+  // Quick start: a new incident shows only what is needed right now; the rest
+  // is filled in later with Edit. Editing always shows the full form.
+  const [quick, setQuick] = useState(!editing);
+  // Raw text typed in the related-incident picker (null = show the saved link).
+  const [relatedDraft, setRelatedDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   const resetForm = () => {
     setForm(editing ? incidentToFormValues(editing) : emptyForm());
     setParts(incidentToParts(editing));
+    setQuick(!editing);
+    setRelatedDraft(null);
     setError(null);
     setFieldErrors({});
   };
 
+  // Reset when a different incident is passed in, and every time the modal
+  // opens, so a new incident's "now" defaults are current.
   if (prevEditing !== editing) {
     setPrevEditing(editing);
     resetForm();
+  }
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open) resetForm();
   }
 
   const create = useCreateIncident();
   const update = useUpdateIncident();
   const acknowledge = useAcknowledgeIncident();
+  const engage = useEngageIncident();
+  const { data: allIncidents = [] } = useIncidents();
+  const { data: causes = [] } = useIncidentCauses();
   const isPending = create.isPending || update.isPending;
 
   const handleOpenChange = (isOpen: boolean) => {
-    if (!isOpen) {
-      resetForm();
-      onClose();
-    }
+    if (!isOpen) onClose();
   };
 
   // Local pickers -> ISO strings. A timestamp is "set" only when BOTH its date
@@ -333,6 +397,7 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
       impactStart: partsToIso(parts.impactStart),
       detectedAt: partsToIso(parts.detectedAt),
       acknowledgedAt: partsToIso(parts.acknowledgedAt),
+      engagedAt: partsToIso(parts.engagedAt),
       mitigatedAt: partsToIso(parts.mitigatedAt),
       resolvedAt: partsToIso(parts.resolvedAt),
     }),
@@ -348,42 +413,63 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
     }
   };
 
-  // Acknowledge button: the server stamps the time once (it never overwrites an
-  // existing value). We copy the stored value back into the form so a later Save
-  // does not blank it out.
-  const handleAcknowledge = async () => {
-    if (editing?.id == null) return;
-    setError(null);
-    try {
-      const updated = await acknowledge.mutateAsync(editing.id);
-      setParts((p) => ({ ...p, acknowledgedAt: isoToParts(updated.acknowledgedAt) }));
-      setForm((f) => ({ ...f, acknowledgedSource: updated.acknowledgedSource }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not acknowledge incident");
-    }
-  };
-
-  const showAcknowledgeButton = isEdit && !editing?.acknowledgedAt && !parts.acknowledgedAt.date;
-
-  const set = <K extends keyof IncidentForm>(key: K, value: IncidentForm[K]) => {
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
     if (fieldErrors[key]) {
       setFieldErrors((fe) => { const next = { ...fe }; delete next[key]; return next; });
     }
   };
 
+  // "Acknowledge now" / "Start response": the server stamps the time once and
+  // never overwrites it. We copy the stored value back into the form so a later
+  // Save does not blank it out.
+  const stamp = async (field: "acknowledgedAt" | "engagedAt") => {
+    if (editing?.id == null) return;
+    setError(null);
+    const isAck = field === "acknowledgedAt";
+    try {
+      const updated = await (isAck ? acknowledge : engage).mutateAsync(editing.id);
+      setParts((p) => ({ ...p, [field]: isoToParts(updated[field]) }));
+      setForm((f) =>
+        isAck
+          ? { ...f, acknowledgedSource: updated.acknowledgedSource }
+          : { ...f, engagedSource: updated.engagedSource }
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update incident");
+    }
+  };
+  const showStampButton = (field: "acknowledgedAt" | "engagedAt") =>
+    isEdit && !editing?.[field] && !parts[field].date;
+
+  // Incidents the related picker offers: never this one, only ones that started
+  // earlier (when this incident's impact start is known), newest first.
+  const relatedOptions = useMemo(() => {
+    const start = isoValues.impactStart ? new Date(isoValues.impactStart).getTime() : null;
+    return allIncidents
+      .filter((i) => i.id != null && i.id !== editing?.id && (start === null || incidentTime(i) < start))
+      .sort((a, b) => incidentTime(b) - incidentTime(a));
+  }, [allIncidents, editing?.id, isoValues.impactStart]);
+  const savedRelated = allIncidents.find((i) => i.id === form.relatedIncidentId);
+  const relatedText =
+    relatedDraft ?? (savedRelated ? relatedLabel(savedRelated) : form.relatedIncidentId ? `#${form.relatedIncidentId}` : "");
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setFieldErrors({});
 
-    // Blocking checks on the pickers themselves (incomplete input, not order):
-    // a timestamp needs both a date and a time, and Impact Start is required.
+    // Blocking checks on incomplete input (not order): a timestamp needs both a
+    // date and a time, Impact Start is required, and a typed related incident
+    // must match one from the list.
     const errs: FieldErrors = {};
     for (const f of TIMESTAMP_FIELDS) {
       const { date, time } = parts[f.key];
       if (f.required && !date && !time) errs[f.key] = `${f.label} date and time are required`;
       else if (!date !== !time) errs[f.key] = `Pick both a date and a time for ${f.label}`;
+    }
+    if (form.recurring && relatedDraft && relatedDraft.trim() !== "" && parseRelatedId(relatedDraft) === null) {
+      errs.relatedIncidentId = "Pick an incident from the list, or clear the field";
     }
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs);
@@ -392,11 +478,12 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
 
     // Order problems (e.g. resolved before mitigated) are warnings only and
     // never stop the save, so they are not checked here.
-    const candidate: IncidentForm = {
+    const candidate = {
       ...form,
       impactStart: isoValues.impactStart ?? "",
       detectedAt: isoValues.detectedAt ?? null,
       acknowledgedAt: isoValues.acknowledgedAt ?? null,
+      engagedAt: isoValues.engagedAt ?? null,
       mitigatedAt: isoValues.mitigatedAt ?? null,
       resolvedAt: isoValues.resolvedAt ?? null,
     };
@@ -409,26 +496,25 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
         if (key && !zodErrs[key]) zodErrs[key] = issue.message;
       }
       setFieldErrors(zodErrs);
+      // A hidden field failing in quick start would be invisible, so show the full form.
+      if (quick && Object.keys(zodErrs).some((k) => !QUICK_FIELDS.has(k))) setQuick(false);
       return;
     }
 
-    const data = result.data;
-
     try {
       if (isEdit && editing?.id != null) {
-        await update.mutateAsync({ id: editing.id, ...data });
+        await update.mutateAsync({ id: editing.id, ...result.data });
       } else {
-        await create.mutateAsync(data);
+        await create.mutateAsync(result.data);
       }
       onClose();
-      setForm(emptyForm());
-      setParts(emptyParts());
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");
     }
   };
 
   const fe = fieldErrors;
+  const full = !quick;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -438,28 +524,29 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4 mt-2">
-          {/* Product + Function */}
+          {/* Quick start toggle (new incidents only) */}
+          {!isEdit && (
+            <div className="col-span-2 flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2 text-xs">
+              <span className="text-muted-foreground">
+                {quick ? "Quick start: just what you know now. Fill in the rest later with Edit." : "Showing the full form."}
+              </span>
+              <button type="button" onClick={() => setQuick((q) => !q)} className="font-semibold text-[#d66a06] hover:underline whitespace-nowrap">
+                {quick ? "Show full form" : "Back to quick start"}
+              </button>
+            </div>
+          )}
+
+          {/* ── Basics ── */}
+          <div className={`${fieldCls} col-span-2`}>
+            <label className={labelCls}>Title *</label>
+            <input className={fe.title ? inputErrCls : inputCls} value={form.title} onChange={(e) => set("title", e.target.value)} />
+            {fe.title && <span className={errMsgCls}>{fe.title}</span>}
+          </div>
           <div className={fieldCls}>
             <label className={labelCls}>Product *</label>
             <input className={fe.product ? inputErrCls : inputCls} value={form.product} onChange={(e) => set("product", e.target.value)} />
             {fe.product && <span className={errMsgCls}>{fe.product}</span>}
           </div>
-          <div className={fieldCls}>
-            <label className={labelCls}>Function / Area</label>
-            <input className={inputCls} value={form.function} onChange={(e) => set("function", e.target.value)} />
-          </div>
-
-          {/* Owner + Lead */}
-          <div className={fieldCls}>
-            <label className={labelCls}>Owner</label>
-            <input className={inputCls} value={form.owner} onChange={(e) => set("owner", e.target.value)} />
-          </div>
-          <div className={fieldCls}>
-            <label className={labelCls}>Lead</label>
-            <input className={inputCls} value={form.lead} onChange={(e) => set("lead", e.target.value)} />
-          </div>
-
-          {/* Severity */}
           <div className={fieldCls}>
             <label className={labelCls}>Severity *</label>
             <select className={inputCls} value={form.severity} onChange={(e) => set("severity", e.target.value as IncidentForm["severity"])}>
@@ -469,32 +556,93 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
               <option value="P4">P4 - Low</option>
             </select>
           </div>
+          {full && (
+            <>
+              <div className={fieldCls}>
+                <label className={labelCls}>Function / Area</label>
+                <input className={inputCls} value={form.function} onChange={(e) => set("function", e.target.value)} />
+              </div>
+              <div className={fieldCls}>
+                <label className={labelCls}>Owner</label>
+                <input className={inputCls} value={form.owner} onChange={(e) => set("owner", e.target.value)} />
+              </div>
+              <div className={fieldCls}>
+                <label className={labelCls}>Lead</label>
+                <input className={inputCls} value={form.lead} onChange={(e) => set("lead", e.target.value)} />
+              </div>
+            </>
+          )}
 
-          {/* Title (full width) */}
-          <div className={`${fieldCls} col-span-2`}>
-            <label className={labelCls}>Title *</label>
-            <input className={fe.title ? inputErrCls : inputCls} value={form.title} onChange={(e) => set("title", e.target.value)} />
-            {fe.title && <span className={errMsgCls}>{fe.title}</span>}
+          {/* ── Classification ── */}
+          <div className={sectionCls}>Classification</div>
+          <div className={fieldCls}>
+            <label className={labelCls}>Detection Method *</label>
+            <select
+              className={fe.detectionMethod ? inputErrCls : inputCls}
+              value={form.detectionMethod}
+              onChange={(e) => set("detectionMethod", e.target.value as FormState["detectionMethod"])}
+            >
+              <option value="">Select…</option>
+              {DETECTION_METHODS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
+            </select>
+            {fe.detectionMethod && <span className={errMsgCls}>{fe.detectionMethod}</span>}
           </div>
+          <div className={fieldCls}>
+            <label className={labelCls}>Audience *</label>
+            <select
+              className={fe.audience ? inputErrCls : inputCls}
+              value={form.audience}
+              onChange={(e) => set("audience", e.target.value as FormState["audience"])}
+            >
+              <option value="">Select…</option>
+              {AUDIENCES.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+            </select>
+            {fe.audience && <span className={errMsgCls}>{fe.audience}</span>}
+          </div>
+          <div className={fieldCls}>
+            <label className={labelCls}>Impact Level *</label>
+            <select
+              className={fe.impactLevel ? inputErrCls : inputCls}
+              value={form.impactLevel}
+              onChange={(e) => set("impactLevel", e.target.value as FormState["impactLevel"])}
+            >
+              <option value="">Select…</option>
+              {IMPACT_LEVELS.map((i) => <option key={i.value} value={i.value}>{i.label}</option>)}
+            </select>
+            {fe.impactLevel && <span className={errMsgCls}>{fe.impactLevel}</span>}
+          </div>
+          {full && (
+            <div className={fieldCls}>
+              <label className={labelCls}>Detection Detail</label>
+              <input
+                className={inputCls}
+                placeholder="e.g. which tool or client"
+                value={form.detectionDetail}
+                onChange={(e) => set("detectionDetail", e.target.value)}
+              />
+            </div>
+          )}
 
-          {/* Lifecycle timestamps: local date + time + source, one row each */}
+          {/* ── Timeline: local date + time + source, one row each ── */}
+          <div className={sectionCls}>Timeline</div>
           <div className="col-span-2 flex flex-col gap-3">
             <p className="text-xs text-muted-foreground">
               Times are entered in your local time zone and stored as UTC.
             </p>
-            {TIMESTAMP_FIELDS.map((f) => (
+            {TIMESTAMP_FIELDS.filter((f) => full || f.quick).map((f) => (
               <div key={f.key} className={fieldCls}>
                 <div className="flex items-center justify-between">
                   <label className={labelCls}>{f.label}{f.required ? " *" : ""}</label>
-                  {f.key === "acknowledgedAt" && showAcknowledgeButton && (
-                    <button
-                      type="button"
-                      onClick={handleAcknowledge}
-                      disabled={acknowledge.isPending}
-                      className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-border text-xs font-semibold text-foreground hover:border-[#d66a06] hover:text-[#d66a06] transition-colors disabled:opacity-50"
-                    >
+                  {f.key === "acknowledgedAt" && showStampButton("acknowledgedAt") && (
+                    <button type="button" onClick={() => stamp("acknowledgedAt")} disabled={acknowledge.isPending} className={stampBtnCls}>
                       <BellRing size={12} />
                       {acknowledge.isPending ? "Acknowledging…" : "Acknowledge now"}
+                    </button>
+                  )}
+                  {f.key === "engagedAt" && showStampButton("engagedAt") && (
+                    <button type="button" onClick={() => stamp("engagedAt")} disabled={engage.isPending} className={stampBtnCls}>
+                      <Play size={12} />
+                      {engage.isPending ? "Starting…" : "Start response"}
                     </button>
                   )}
                 </div>
@@ -508,7 +656,6 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
                   <TimePickerField
                     value={parts[f.key].time}
                     onChange={(v) => setPart(f.key, "time", v)}
-                    placeholder="Pick a time"
                     hasError={!!fe[f.key]}
                   />
                   <select
@@ -528,19 +675,22 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
           </div>
 
           {/* Live durations (read-only, computed from the timestamps above) */}
-          <div className="col-span-2 grid grid-cols-4 gap-3 rounded-lg border border-border bg-muted px-3 py-2">
-            {[
-              { label: "MTTD", value: durations.mttd },
-              { label: "MTTA", value: durations.mtta },
-              { label: "Time to mitigate", value: durations.timeToMitigate },
-              { label: "Time to resolve", value: durations.timeToResolve },
-            ].map((d) => (
-              <div key={d.label} className="flex flex-col">
-                <span className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">{d.label}</span>
-                <span className="text-sm font-semibold tabular-nums text-foreground">{formatDurationMs(d.value)}</span>
-              </div>
-            ))}
-          </div>
+          {full && (
+            <div className="col-span-2 grid grid-cols-5 gap-3 rounded-lg border border-border bg-muted px-3 py-2">
+              {[
+                { label: "MTTD", value: durations.mttd },
+                { label: "MTTA", value: durations.mtta },
+                { label: "Time to engage", value: durations.timeToEngage },
+                { label: "Time to mitigate", value: durations.timeToMitigate },
+                { label: "Time to resolve", value: durations.timeToResolve },
+              ].map((d) => (
+                <div key={d.label} className="flex flex-col">
+                  <span className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">{d.label}</span>
+                  <span className="text-sm font-semibold tabular-nums text-foreground">{formatDurationMs(d.value)}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Timestamp order warnings. Never disable Save. */}
           {orderWarnings.length > 0 && (
@@ -558,71 +708,124 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
             </div>
           )}
 
-          {/* Cause (full width) */}
-          <div className={`${fieldCls} col-span-2`}>
-            <label className={labelCls}>Cause</label>
-            <input className={inputCls} value={form.cause} onChange={(e) => set("cause", e.target.value)} />
-          </div>
+          {full && (
+            <>
+              {/* ── Root cause ── */}
+              <div className={sectionCls}>Root Cause</div>
+              <div className={fieldCls}>
+                <label className={labelCls}>Cause</label>
+                {/* Free text, but suggests causes already in use so labels don't drift */}
+                <input
+                  className={inputCls}
+                  list="incident-causes"
+                  placeholder="e.g. Disk space, DNS, Secret Key"
+                  value={form.cause}
+                  onChange={(e) => set("cause", e.target.value)}
+                />
+                <datalist id="incident-causes">
+                  {causes.map((c) => <option key={c.cause} value={c.cause} />)}
+                </datalist>
+              </div>
+              <div className={fieldCls}>
+                <label className={labelCls}>Root Cause Category</label>
+                <select
+                  className={inputCls}
+                  value={form.rootCauseCategory}
+                  onChange={(e) => set("rootCauseCategory", e.target.value as IncidentForm["rootCauseCategory"])}
+                >
+                  {ROOT_CAUSE_CATEGORIES.map((c) => (
+                    <option key={c.value} value={c.value} title={c.description}>{c.label}</option>
+                  ))}
+                </select>
+                <span className="text-[11px] text-muted-foreground">
+                  {ROOT_CAUSE_CATEGORIES.find((c) => c.value === form.rootCauseCategory)?.description}
+                </span>
+              </div>
+              <div className={fieldCls}>
+                <label className={labelCls}>Vendor</label>
+                <input
+                  className={inputCls}
+                  placeholder="Third party involved, if any"
+                  value={form.vendor}
+                  onChange={(e) => set("vendor", e.target.value)}
+                />
+              </div>
+              <div className={fieldCls}>
+                <label className={labelCls}>Deploy Triggered</label>
+                <select
+                  className={inputCls}
+                  value={form.deployTriggered === null ? "unknown" : form.deployTriggered ? "yes" : "no"}
+                  onChange={(e) =>
+                    set("deployTriggered", e.target.value === "unknown" ? null : e.target.value === "yes")
+                  }
+                >
+                  <option value="unknown">Unknown</option>
+                  <option value="yes">Yes</option>
+                  <option value="no">No</option>
+                </select>
+              </div>
+              <div className="col-span-2 flex flex-wrap gap-6 pt-1">
+                <label className={checkboxLabelCls}>
+                  <input type="checkbox" checked={form.dasCaused} onChange={(e) => set("dasCaused", e.target.checked)} className={checkboxCls} />
+                  Internally caused (DAS)
+                </label>
+                <label className={checkboxLabelCls}>
+                  <input
+                    type="checkbox"
+                    checked={form.recurring}
+                    onChange={(e) => {
+                      set("recurring", e.target.checked);
+                      // A related incident only makes sense for a recurring one.
+                      if (!e.target.checked) {
+                        set("relatedIncidentId", null);
+                        setRelatedDraft(null);
+                      }
+                    }}
+                    className={checkboxCls}
+                  />
+                  Recurring (same root cause as an earlier incident)
+                </label>
+              </div>
 
-          {/* Alert Source */}
-          <div className={`${fieldCls} col-span-2`}>
-            <label className={labelCls}>Alert Source</label>
-            <input className={inputCls} value={form.alertSrc} onChange={(e) => set("alertSrc", e.target.value)} />
-          </div>
+              {/* Related incident: searchable by "#id · date · title", enabled only when recurring */}
+              <div className={`${fieldCls} col-span-2`}>
+                <label className={labelCls}>Related Earlier Incident</label>
+                <input
+                  className={fe.relatedIncidentId ? inputErrCls : inputCls}
+                  list="related-incidents"
+                  disabled={!form.recurring}
+                  placeholder={form.recurring ? "Type to search by title or date (optional)" : "Check Recurring to link an earlier incident"}
+                  value={relatedText}
+                  onChange={(e) => {
+                    setRelatedDraft(e.target.value);
+                    set("relatedIncidentId", parseRelatedId(e.target.value));
+                  }}
+                  onBlur={() => {
+                    // Once the text is a valid pick (or empty), show the canonical label.
+                    if (relatedDraft !== null && (relatedDraft.trim() === "" || parseRelatedId(relatedDraft) !== null)) {
+                      setRelatedDraft(null);
+                    }
+                  }}
+                />
+                <datalist id="related-incidents">
+                  {relatedOptions.map((i) => <option key={i.id} value={relatedLabel(i)} />)}
+                </datalist>
+                {fe.relatedIncidentId && <span className={errMsgCls}>{fe.relatedIncidentId}</span>}
+              </div>
 
-          {/* Root cause: free text with suggestions (list is pending, see lib/rootCauseCategories.ts) */}
-          <div className={fieldCls}>
-            <label className={labelCls}>Root Cause Category</label>
-            <input
-              className={inputCls}
-              list="root-cause-categories"
-              value={form.rootCauseCategory}
-              onChange={(e) => set("rootCauseCategory", e.target.value)}
-            />
-            <datalist id="root-cause-categories">
-              {ROOT_CAUSE_CATEGORIES.map((c) => <option key={c} value={c} />)}
-            </datalist>
-          </div>
-
-          {/* Deploy triggered: tri-state (null = unknown) */}
-          <div className={fieldCls}>
-            <label className={labelCls}>Deploy Triggered</label>
-            <select
-              className={inputCls}
-              value={form.deployTriggered === null ? "unknown" : form.deployTriggered ? "yes" : "no"}
-              onChange={(e) =>
-                set("deployTriggered", e.target.value === "unknown" ? null : e.target.value === "yes")
-              }
-            >
-              <option value="unknown">Unknown</option>
-              <option value="yes">Yes</option>
-              <option value="no">No</option>
-            </select>
-          </div>
-
-          {/* Postmortem link */}
-          <div className={`${fieldCls} col-span-2`}>
-            <label className={labelCls}>Postmortem Link</label>
-            <input
-              className={fe.postmortemUrl ? inputErrCls : inputCls}
-              placeholder="https://…"
-              value={form.postmortemUrl}
-              onChange={(e) => set("postmortemUrl", e.target.value)}
-            />
-            {fe.postmortemUrl && <span className={errMsgCls}>{fe.postmortemUrl}</span>}
-          </div>
-
-          {/* Checkboxes */}
-          <div className="col-span-2 flex flex-wrap gap-6 pt-1">
-            <label className="flex items-center gap-2 cursor-pointer text-sm font-medium select-none">
-              <input type="checkbox" checked={form.alerted} onChange={(e) => set("alerted", e.target.checked)} className="h-4 w-4 rounded accent-[#d66a06]" />
-              Alerted
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer text-sm font-medium select-none">
-              <input type="checkbox" checked={form.dasCaused} onChange={(e) => set("dasCaused", e.target.checked)} className="h-4 w-4 rounded accent-[#d66a06]" />
-              DAS Caused (Internal)
-            </label>
-          </div>
+              {/* Postmortem link */}
+              <div className={`${fieldCls} col-span-2`}>
+                <label className={labelCls}>Postmortem Link</label>
+                <input
+                  className={fe.postmortemUrl ? inputErrCls : inputCls}
+                  placeholder="https://…"
+                  value={form.postmortemUrl}
+                  onChange={(e) => set("postmortemUrl", e.target.value)}
+                />
+                {fe.postmortemUrl && <span className={errMsgCls}>{fe.postmortemUrl}</span>}
+              </div>
+            </>
+          )}
 
           {error && (
             <div className="col-span-2 text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">
@@ -651,3 +854,9 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
     </Dialog>
   );
 }
+
+// Fields visible in quick start mode (used to switch to the full form when a
+// hidden field fails validation).
+const QUICK_FIELDS = new Set<string>([
+  "title", "product", "severity", "impactStart", "detectedAt", "detectionMethod", "audience", "impactLevel",
+]);

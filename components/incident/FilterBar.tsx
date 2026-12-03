@@ -1,6 +1,7 @@
 "use client";
 
 import { getMonths, getProducts, getYears } from "@/lib/incidentUtils";
+import { reportingYear } from "@/lib/reportingTimezone";
 import { useIncidentStore } from "@/store/useIncidentStore";
 import type { Incident } from "@/types/incident";
 
@@ -18,7 +19,7 @@ export function FilterBar() {
   const ALL_MONTHS = getMonths(incidents);
   const ALL_PRODUCTS = getProducts(incidents);
   const hasFilters =
-    filters.year !== String(new Date().getFullYear()) ||
+    filters.year !== String(reportingYear()) ||
     !!filters.month ||
     !!filters.product ||
     !!filters.severity ||

@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { formToInsert, rowToIncident } from "@/lib/incidentDb";
 import logger from "@/lib/logger";
 import { IncidentFormSchema } from "@/schemas";
+import { validateRelatedIncident } from "./validateRelated";
 import { desc } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -45,6 +46,12 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     log.warn({ errors: parsed.error.flatten() }, "POST /api/incidents - validation failed");
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 422 });
+  }
+
+  const relatedError = await validateRelatedIncident(parsed.data.relatedIncidentId, parsed.data.impactStart);
+  if (relatedError) {
+    log.warn({ error: relatedError }, "POST /api/incidents - invalid related incident");
+    return NextResponse.json({ error: relatedError }, { status: 400 });
   }
 
   const [row] = await db

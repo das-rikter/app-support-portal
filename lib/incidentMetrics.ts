@@ -3,16 +3,18 @@
 //
 //   MTTD               = detectedAt     - impactStart
 //   MTTA               = acknowledgedAt - detectedAt
+//   Time to engage     = engagedAt      - acknowledgedAt
 //   Time to mitigate   = mitigatedAt    - impactStart
 //   Time to resolve    = resolvedAt     - impactStart
 //
 // Do not label anything plain "MTTR": the name is ambiguous.
 
-/** The five lifecycle timestamps as ISO strings. null/undefined = open or unknown. */
+/** The six lifecycle timestamps as ISO strings. null/undefined = open or unknown. */
 export interface IncidentTimestamps {
   impactStart: string | null | undefined;
   detectedAt: string | null | undefined;
   acknowledgedAt: string | null | undefined;
+  engagedAt: string | null | undefined;
   mitigatedAt: string | null | undefined;
   resolvedAt: string | null | undefined;
 }
@@ -21,6 +23,7 @@ export interface IncidentTimestamps {
 export interface IncidentDurations {
   mttd: number | null;
   mtta: number | null;
+  timeToEngage: number | null;
   timeToMitigate: number | null;
   timeToResolve: number | null;
 }
@@ -43,6 +46,7 @@ export function getIncidentDurations(t: IncidentTimestamps): IncidentDurations {
   return {
     mttd: durationMs(t.impactStart, t.detectedAt),
     mtta: durationMs(t.detectedAt, t.acknowledgedAt),
+    timeToEngage: durationMs(t.acknowledgedAt, t.engagedAt),
     timeToMitigate: durationMs(t.impactStart, t.mitigatedAt),
     timeToResolve: durationMs(t.impactStart, t.resolvedAt),
   };
@@ -54,6 +58,7 @@ export function getIncidentDurations(t: IncidentTimestamps): IncidentDurations {
 const ORDER_CHECKS: { later: keyof IncidentTimestamps; earlier: keyof IncidentTimestamps; message: string }[] = [
   { later: "detectedAt", earlier: "impactStart", message: "Detected is before impact start." },
   { later: "acknowledgedAt", earlier: "detectedAt", message: "Acknowledged is before detected." },
+  { later: "engagedAt", earlier: "acknowledgedAt", message: "Engaged is before acknowledged." },
   { later: "mitigatedAt", earlier: "impactStart", message: "Mitigated is before impact start." },
   { later: "resolvedAt", earlier: "mitigatedAt", message: "Resolved is before mitigated." },
 ];
@@ -146,6 +151,7 @@ export function summarize(values: (number | null)[]): MetricSummary {
 export interface IncidentMetricsSummary {
   mttd: MetricSummary;
   mtta: MetricSummary;
+  timeToEngage: MetricSummary;
   timeToMitigate: MetricSummary;
   timeToResolve: MetricSummary;
 }
@@ -157,6 +163,7 @@ export function summarizeIncidents(incidents: IncidentTimestamps[]): IncidentMet
   return {
     mttd: summarize(durations.map((d) => d.mttd)),
     mtta: summarize(durations.map((d) => d.mtta)),
+    timeToEngage: summarize(durations.map((d) => d.timeToEngage)),
     timeToMitigate: summarize(durations.map((d) => d.timeToMitigate)),
     timeToResolve: summarize(durations.map((d) => d.timeToResolve)),
   };

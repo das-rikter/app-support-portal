@@ -1,4 +1,5 @@
 import { durationMs } from '@/lib/incidentMetrics';
+import { zonedParts } from '@/lib/reportingTimezone';
 import type { Incident } from '@/types/incident';
 
 export function isMultiApp(product: string): boolean {
@@ -26,24 +27,25 @@ export function getProducts(data: Incident[]): string[] {
 // date / downtime / outage fields and read the lifecycle timestamps directly.
 // ---------------------------------------------------------------------------
 
-// Calendar grouping (year, month, date label) uses the BROWSER'S LOCAL time
-// zone, not UTC. Example: a 6 PM Phoenix incident on Jan 31 is already Feb 1
-// in UTC, but it belongs in January for a Phoenix reader.
+// Calendar grouping (year, month, date label) uses the REPORTING time zone
+// (America/Phoenix, lib/reportingTimezone.ts), not UTC and not the viewer's
+// browser, so every viewer sees the same months. Example: a 6:30 PM Phoenix
+// incident on Jan 31 is already Feb 1 in UTC, but it is counted in January.
 type HasImpactStart = Pick<Incident, 'impactStart'>;
 
 export function incidentYear(inc: HasImpactStart): string {
-  return String(new Date(inc.impactStart).getFullYear());
+  return String(zonedParts(new Date(inc.impactStart)).year);
 }
 
-/** Short month name ("Jan".."Dec") of impactStart in local time. */
+/** Short month name ("Jan".."Dec") of impactStart in Phoenix time. */
 export function incidentMonth(inc: HasImpactStart): string {
-  return MONTH_ORDER[new Date(inc.impactStart).getMonth()] ?? '';
+  return MONTH_ORDER[zonedParts(new Date(inc.impactStart)).month - 1] ?? '';
 }
 
-/** Local "YYYY-MM-DD" of impactStart, for table display. */
+/** Phoenix "YYYY-MM-DD" of impactStart, for table display. */
 export function incidentDateLabel(inc: HasImpactStart): string {
-  const d = new Date(inc.impactStart);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const p = zonedParts(new Date(inc.impactStart));
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
 }
 
 /** impactStart as epoch milliseconds, for sorting. */
