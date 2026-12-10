@@ -7,6 +7,7 @@ export const incidentKeys = {
   all: ["incidents"] as const,
   lists: () => [...incidentKeys.all, "list"] as const,
   detail: (id: number) => [...incidentKeys.all, "detail", id] as const,
+  causes: () => [...incidentKeys.all, "causes"] as const,
 };
 
 export function useIncidents() {
@@ -25,7 +26,7 @@ export function useCreateIncident() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: incidentKeys.lists() }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: incidentKeys.all }),
   });
 }
 
@@ -38,7 +39,7 @@ export function useUpdateIncident() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: incidentKeys.lists() }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: incidentKeys.all }),
   });
 }
 
@@ -47,6 +48,34 @@ export function useDeleteIncident() {
   return useMutation({
     mutationFn: (id: number) =>
       fetchJson<{ success: boolean }>(`/api/incidents/${id}`, { method: "DELETE" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: incidentKeys.all }),
+  });
+}
+
+export function useAcknowledgeIncident() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      fetchJson<Incident>(`/api/incidents/${id}/acknowledge`, { method: "POST" }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: incidentKeys.lists() }),
+  });
+}
+
+// "Start response": stamps engagedAt once (never overwrites).
+export function useEngageIncident() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      fetchJson<Incident>(`/api/incidents/${id}/engage`, { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: incidentKeys.lists() }),
+  });
+}
+
+// Causes already in use (most used first), for the form's suggestion list.
+// Its key sits under incidentKeys.all, so saving an incident refreshes it too.
+export function useIncidentCauses() {
+  return useQuery({
+    queryKey: incidentKeys.causes(),
+    queryFn: () => fetchJson<{ cause: string; count: number }[]>("/api/incidents/causes"),
   });
 }

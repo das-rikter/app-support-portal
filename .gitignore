@@ -43,3 +43,13 @@ next-env.d.ts
 
 # logs
 /logs/
+
+# editor / local tooling
+.vs/
+.claude/settings.local.json
+
+# downloaded copies of env files (contain secrets)
+*.download
+
+# real incident data exported from Excel (import input, not source)
+Revised_Outage_Log_*.csv

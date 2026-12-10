@@ -29,6 +29,27 @@
       "when": 1778884241108,
       "tag": "0003_flimsy_mockingbird",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796074977221,
+      "tag": "0004_hard_gauntlet",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796151762774,
+      "tag": "0005_majestic_madripoor",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796670117284,
+      "tag": "0006_fair_goblin_queen",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { AUDIENCE_VALUES, DETECTION_METHOD_VALUES, IMPACT_LEVEL_VALUES } from "@/lib/incidentClassification";
+import { DEFAULT_ROOT_CAUSE_CATEGORY } from "@/lib/rootCauseCategories";
+import { TIMESTAMP_SOURCES } from "@/types/incident";
 
 // --- Shared primitives ---
 
@@ -132,6 +135,28 @@ export type JiraSearchResult = z.infer<typeof JiraSearchResultSchema>;
 
 // --- DB-backed Incident (PostgreSQL) ---
 
+const timestampSource = z.enum(TIMESTAMP_SOURCES);
+
+// ISO 8601 UTC datetime string, e.g. "2026-01-31T18:30:00.000Z".
+// Nullable timestamps: null = still open or unknown.
+const isoTimestamp = z.iso.datetime();
+const nullableIsoTimestamp = isoTimestamp.nullable();
+
+// https URL or empty string. Order checks on the timestamps are NOT done in
+// Zod on purpose: they are warnings in the UI (see getTimestampOrderWarnings
+// in lib/incidentMetrics.ts), and Zod errors would make the server reject the save.
+const postmortemUrl = z.union([
+  z.literal(""),
+  z.url({ protocol: /^https$/, error: "Must be an https:// URL" }),
+]);
+
+const audience = z.enum(AUDIENCE_VALUES, { error: "Pick an audience" });
+const impactLevel = z.enum(IMPACT_LEVEL_VALUES, { error: "Pick an impact level" });
+const detectionMethod = z.enum(DETECTION_METHOD_VALUES, { error: "Pick a detection method" });
+// Root-cause categories are data (root_cause_categories table), so Zod only
+// checks the shape; the API routes check that the value exists.
+const rootCauseCategory = z.string().min(1, "Pick a root-cause category");
+
 export const DbIncidentSchema = z.object({
   id: z.number(),
   product: z.string(),
@@ -140,56 +165,91 @@ export const DbIncidentSchema = z.object({
   lead: z.string(),
   severity: z.enum(["P1", "P2", "P3", "P4"]),
   title: z.string(),
-  date: z.string(),
-  startTime: z.string(),
-  closeDate: z.string(),
-  closeTime: z.string(),
-  resolutionDate: z.string(),
-  resolutionTime: z.string(),
-  downtime: z.number().int(),
-  alerted: z.boolean(),
-  alertSrc: z.string(),
+  impactStart: isoTimestamp,
+  detectedAt: nullableIsoTimestamp,
+  acknowledgedAt: nullableIsoTimestamp,
+  engagedAt: nullableIsoTimestamp,
+  mitigatedAt: nullableIsoTimestamp,
+  resolvedAt: nullableIsoTimestamp,
+  impactStartSource: timestampSource,
+  detectedSource: timestampSource,
+  acknowledgedSource: timestampSource,
+  engagedSource: timestampSource,
+  mitigatedSource: timestampSource,
+  resolvedSource: timestampSource,
+  audience,
+  impactLevel,
+  detectionMethod,
+  detectionDetail: z.string(),
   cause: z.string(),
+  rootCauseCategory,
+  vendor: z.string(),
   dasCaused: z.boolean(),
+  deployTriggered: z.boolean().nullable(),
+  recurring: z.boolean(),
+  relatedIncidentId: z.number().int().nullable(),
+  postmortemUrl: z.string(),
+  alerted: z.boolean(), // derived, not stored
 });
 
 export type DbIncident = z.infer<typeof DbIncidentSchema>;
 
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const timePattern = /^\d{1,2}:\d{2}(:\d{2})?(\s?(AM|PM))?$/i;
-const durationPattern = /^\d+:\d{2}$/;
-
-const optionalDate = z.string().refine((v) => !v || datePattern.test(v), {
-  message: "Must be YYYY-MM-DD or empty",
-}).default("");
-const optionalTime = z.string().refine((v) => !v || timePattern.test(v), {
-  message: "Must be a valid time or empty",
-}).default("");
-const optionalDuration = z.string().refine((v) => !v || durationPattern.test(v), {
-  message: "Must be H:MM format or empty",
-}).default("");
-
-export const IncidentFormSchema = z.object({
-  product: z.string().min(1, "Product is required"),
-  function: z.string().default(""),
-  owner: z.string().default(""),
-  lead: z.string().default(""),
-  severity: z.enum(["P1", "P2", "P3", "P4"]),
-  title: z.string().min(1, "Title is required"),
-  date: z.string().regex(datePattern, "Date must be YYYY-MM-DD"),
-  startTime: optionalTime,
-  closeDate: optionalDate,
-  closeTime: optionalTime,
-  resolutionDate: optionalDate,
-  resolutionTime: optionalTime,
-  downtime: optionalDuration,
-  alerted: z.boolean().default(false),
-  alertSrc: z.string().default(""),
-  cause: z.string().default(""),
-  dasCaused: z.boolean().default(false),
-});
+export const IncidentFormSchema = z
+  .object({
+    product: z.string().min(1, "Product is required"),
+    function: z.string().default(""),
+    owner: z.string().default(""),
+    lead: z.string().default(""),
+    severity: z.enum(["P1", "P2", "P3", "P4"]),
+    title: z.string().min(1, "Title is required"),
+    impactStart: isoTimestamp,
+    detectedAt: nullableIsoTimestamp.default(null),
+    acknowledgedAt: nullableIsoTimestamp.default(null),
+    engagedAt: nullableIsoTimestamp.default(null),
+    mitigatedAt: nullableIsoTimestamp.default(null),
+    resolvedAt: nullableIsoTimestamp.default(null),
+    impactStartSource: timestampSource.default("manual"),
+    detectedSource: timestampSource.default("manual"),
+    acknowledgedSource: timestampSource.default("manual"),
+    engagedSource: timestampSource.default("manual"),
+    mitigatedSource: timestampSource.default("manual"),
+    resolvedSource: timestampSource.default("manual"),
+    audience,
+    impactLevel,
+    detectionMethod,
+    detectionDetail: z.string().default(""),
+    cause: z.string().default(""),
+    rootCauseCategory: rootCauseCategory.default(DEFAULT_ROOT_CAUSE_CATEGORY),
+    vendor: z.string().default(""),
+    dasCaused: z.boolean().default(false),
+    deployTriggered: z.boolean().nullable().default(null), // null = unknown
+    recurring: z.boolean().default(false),
+    relatedIncidentId: z.number().int().positive().nullable().default(null),
+    postmortemUrl: postmortemUrl.default(""),
+  })
+  // Real validation (blocks the save), unlike the timestamp order checks:
+  // linking to an earlier incident only makes sense for a recurring one.
+  // "Not its own id" and "the linked incident is earlier" need the database,
+  // so the API routes check those.
+  .superRefine((form, ctx) => {
+    if (form.relatedIncidentId !== null && !form.recurring) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["relatedIncidentId"],
+        message: "A related incident can only be set when Recurring is checked",
+      });
+    }
+  });
 
 export type IncidentForm = z.infer<typeof IncidentFormSchema>;
+
+// POST /api/root-cause-categories. The value is made from the label on the server.
+export const NewRootCauseCategorySchema = z.object({
+  label: z.string().trim().min(1, "Name is required").max(60, "Keep the name under 60 characters"),
+  description: z.string().trim().max(300, "Keep the description under 300 characters").default(""),
+});
+
+export type NewRootCauseCategory = z.infer<typeof NewRootCauseCategorySchema>;
 
 // --- User ---
 

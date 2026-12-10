@@ -1,4 +1,4 @@
-import { boolean, date as pgDate, index, integer, pgTable, serial, text, time as pgTime, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, serial, text, timestamp, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const incidents = pgTable("incidents", {
@@ -9,24 +9,60 @@ export const incidents = pgTable("incidents", {
   lead: text("lead").notNull().default(""),
   severity: text("severity").notNull(),
   title: text("title").notNull(),
-  date: pgDate("date").notNull(),
-  startTime: pgTime("start_time").notNull(),
-  closeDate: pgDate("close_date").notNull(),
-  closeTime: pgTime("close_time").notNull(),
-  resolutionDate: pgDate("resolution_date").notNull(),
-  resolutionTime: pgTime("resolution_time").notNull(),
-  downtime: integer("downtime").notNull().default(0),
-  alerted: boolean("alerted").notNull().default(false),
-  alertSrc: text("alert_src").notNull().default(""),
+  // Lifecycle timestamps (UTC). Only impactStart is required; null on the
+  // others means "still open" or "unknown". Durations are computed in code.
+  impactStart: timestamp("impact_start", { withTimezone: true }).notNull(),
+  detectedAt: timestamp("detected_at", { withTimezone: true }),
+  acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+  engagedAt: timestamp("engaged_at", { withTimezone: true }),
+  mitigatedAt: timestamp("mitigated_at", { withTimezone: true }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  // Where each timestamp came from: manual | betterstack | datadog | estimated
+  impactStartSource: text("impact_start_source").notNull().default("manual"),
+  detectedSource: text("detected_source").notNull().default("manual"),
+  acknowledgedSource: text("acknowledged_source").notNull().default("manual"),
+  engagedSource: text("engaged_source").notNull().default("manual"),
+  mitigatedSource: text("mitigated_source").notNull().default("manual"),
+  resolvedSource: text("resolved_source").notNull().default("manual"),
+  // Classification. Enum-like values are plain text validated by Zod (not
+  // Postgres enums), so adding a value later needs no migration.
+  audience: text("audience").notNull(),                // internal | external | both
+  impactLevel: text("impact_level").notNull(),         // none | degraded | outage
+  detectionMethod: text("detection_method").notNull(), // datadog | betterstack | internal_tooling | internal_team_member | client_report | partner_report
+  detectionDetail: text("detection_detail").default(""),
   cause: text("cause").notNull().default(""),
+  rootCauseCategory: text("root_cause_category").notNull().default("unknown"),
+  vendor: text("vendor").default(""),
   dasCaused: boolean("das_caused").notNull().default(false),
+  deployTriggered: boolean("deploy_triggered"), // null = unknown
+  // Recurring = the same underlying root cause caused an earlier incident.
+  recurring: boolean("recurring").notNull().default(false),
+  // Optional link to that earlier incident. Deleting it clears the link.
+  relatedIncidentId: integer("related_incident_id").references((): AnyPgColumn => incidents.id, { onDelete: "set null" }),
+  postmortemUrl: text("postmortem_url").default(""),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 }, (t) => [
-  index("incidents_date_idx").on(t.date),
+  index("incidents_impact_start_idx").on(t.impactStart),
   index("incidents_product_idx").on(t.product),
   index("incidents_severity_idx").on(t.severity),
+  index("incidents_related_incident_idx").on(t.relatedIncidentId),
 ]);
+
+// Root-cause categories an incident can be filed under (plan section 9.4).
+// Stored as data so Admins can add one without a code change. The migration
+// inserts the original 7. incidents.root_cause_category holds `value`; the API
+// checks that it exists. Never delete a row: set active = false to hide it
+// from the form, and old incidents keep their category. "unknown" is the
+// default and must stay active.
+export const rootCauseCategories = pgTable("root_cause_categories", {
+  value: text("value").primaryKey(),            // slug, e.g. "credentials_expiration"; never changes
+  label: text("label").notNull(),               // shown in the UI; safe to rename
+  description: text("description").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+});
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -39,5 +75,6 @@ export const users = pgTable("users", {
 
 export type IncidentRow = typeof incidents.$inferSelect;
 export type NewIncident = typeof incidents.$inferInsert;
+export type RootCauseCategoryRow = typeof rootCauseCategories.$inferSelect;
 export type UserRow = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;

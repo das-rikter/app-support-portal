@@ -1,20 +1,27 @@
 "use client";
 
 import { IncidentModal } from "@/components/incident/IncidentModal";
-import { useDeleteIncident, useIncidents } from "@/hooks/useIncidents";
-import { formatMinutes, getProducts, getYears, parseOutageHrs } from "@/lib/incidentUtils";
+import { useAcknowledgeIncident, useDeleteIncident, useEngageIncident, useIncidents } from "@/hooks/useIncidents";
+import { affectsProduct, formatMinutes, getProducts, getYears, downtimeMinutes, outageMinutes, incidentTime, incidentYear } from "@/lib/incidentUtils";
+import { getTimestampOrderWarnings } from "@/lib/incidentMetrics";
 import type { Incident } from "@/types/incident";
 import {
+  BellRing,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   ChevronsUpDown,
+  FileText,
   Pencil,
+  Play,
   Plus,
+  Repeat2,
   Trash2,
+  TriangleAlert,
 } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
 const TH = "px-3 py-2.5 text-[11px] uppercase tracking-[0.08em] text-muted-foreground font-bold text-left border-b border-border whitespace-nowrap select-none bg-secondary" as const;
@@ -62,6 +69,8 @@ const SortTH = ({ col, children, activeCol, dir, onSort }: SortTHProps) => (
 export const IncidentManagementTable = () => {
   const { data: incidents = [], isLoading, error } = useIncidents();
   const deleteIncident = useDeleteIncident();
+  const acknowledge = useAcknowledgeIncident();
+  const engage = useEngageIncident();
 
   const [search, setSearch] = useState("");
   const [filterYear, setFilterYear] = useState("");
@@ -76,6 +85,26 @@ export const IncidentManagementTable = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingIncident, setEditingIncident] = useState<Incident | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Incident | null>(null);
+
+  // "?edit=<id>" in the URL opens that incident's edit modal once the list has
+  // loaded. The "Fix" links on the Process & Reliability tab use this.
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [pendingEditId, setPendingEditId] = useState<number | null>(() => {
+    const raw = Number(searchParams.get("edit"));
+    return Number.isInteger(raw) && raw > 0 ? raw : null;
+  });
+  if (pendingEditId !== null && incidents.length > 0) {
+    // Setting state during render (instead of in an effect) is React's
+    // recommended way to react to data arriving; it runs once because we
+    // clear pendingEditId straight away.
+    setPendingEditId(null);
+    const target = incidents.find((inc) => inc.id === pendingEditId);
+    if (target) {
+      setEditingIncident(target);
+      setModalOpen(true);
+    }
+  }
 
   const allYears = useMemo(() => getYears(incidents), [incidents]);
   const allProducts = useMemo(() => getProducts(incidents), [incidents]);
@@ -93,8 +122,8 @@ export const IncidentManagementTable = () => {
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     return incidents.filter((d) => {
-      if (filterYear && !d.date.startsWith(filterYear)) return false;
-      if (filterProduct && d.product !== filterProduct) return false;
+      if (filterYear && incidentYear(d) !== filterYear) return false;
+      if (filterProduct && !affectsProduct(d, filterProduct)) return false;
       if (filterSeverity && d.severity !== filterSeverity) return false;
       if (filterOwnership === "Internal" && !d.dasCaused) return false;
       if (filterOwnership === "External" && d.dasCaused) return false;
@@ -113,18 +142,18 @@ export const IncidentManagementTable = () => {
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
       let va: number | string | Date, vb: number | string | Date;
-      if (sortCol === "date") { va = new Date(a.date); vb = new Date(b.date); }
+      if (sortCol === "date") { va = incidentTime(a); vb = incidentTime(b); }
       else if (sortCol === "product") { va = a.product; vb = b.product; }
       else if (sortCol === "title") { va = a.title; vb = b.title; }
       else if (sortCol === "severity") {
         va = ["P1", "P2", "P3", "P4"].indexOf(a.severity);
         vb = ["P1", "P2", "P3", "P4"].indexOf(b.severity);
       } else if (sortCol === "outage") {
-        va = parseOutageHrs(a.outage);
-        vb = parseOutageHrs(b.outage);
+        va = outageMinutes(a) / 60;
+        vb = outageMinutes(b) / 60;
       } else {
-        va = parseOutageHrs(a.downtime);
-        vb = parseOutageHrs(b.downtime);
+        va = downtimeMinutes(a) / 60;
+        vb = downtimeMinutes(b) / 60;
       }
       if (va < vb) return sortDir === "asc" ? -1 : 1;
       if (va > vb) return sortDir === "asc" ? 1 : -1;
@@ -144,7 +173,12 @@ export const IncidentManagementTable = () => {
 
   const openAdd = () => { setEditingIncident(null); setModalOpen(true); };
   const openEdit = (inc: Incident) => { setEditingIncident(inc); setModalOpen(true); };
-  const closeModal = () => { setModalOpen(false); setEditingIncident(null); };
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditingIncident(null);
+    // Drop "?edit=" so a page refresh does not reopen the modal.
+    if (searchParams.get("edit")) router.replace("/admin/incident-management");
+  };
 
   const resetFilters = () => {
     setSearch("");
@@ -247,36 +281,99 @@ export const IncidentManagementTable = () => {
                 <th className={TH}>Function</th>
                 <SortTH col="severity" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Severity</SortTH>
                 <SortTH col="title" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Incident</SortTH>
-                <SortTH col="outage" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Outage (HH:MM)</SortTH>
-                <SortTH col="downtime" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Downtime (HH:MM)</SortTH>
+                <SortTH col="outage" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Time to Resolve (HH:MM)</SortTH>
+                <SortTH col="downtime" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Time to Mitigate (HH:MM)</SortTH>
                 <th className={TH}>Cause</th>
                 <th className={TH}>DAS Caused</th>
                 <th className={TH}>Alert</th>
+                <th className={TH}>PM</th>
                 <th className={TH}></th>
               </tr>
             </thead>
             <tbody>
               {pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-5 py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={12} className="px-5 py-12 text-center text-sm text-muted-foreground">
                     No incidents match your filters.
                   </td>
                 </tr>
               ) : (
                 pageRows.map((d, i) => (
                   <tr key={d.id ?? i} className="hover:bg-secondary/40 transition-colors">
-                    <td className={TD + " tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap"}>{new Date(d.date).toLocaleDateString()}</td>
+                    <td className={TD + " tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap"}>{new Date(d.impactStart).toLocaleDateString()}</td>
                     <td className={TD + " font-semibold max-w-40"}>{d.product}</td>
                     <td className={TD + " text-muted-foreground text-xs max-w-28"}>{d.function || "-"}</td>
                     <td className={TD}><span className={SEV_CLASS[d.severity]}>{d.severity}</span></td>
-                    <td className={TD + " max-w-64 text-sm"}>{d.title}</td>
-                    <td className={TD + " tabular-nums text-xs font-medium whitespace-nowrap"}>{formatMinutes(d.outage)}</td>
-                    <td className={TD + " tabular-nums text-xs font-medium whitespace-nowrap"}>{formatMinutes(d.downtime)}</td>
+                    <td className={TD + " max-w-64 text-sm"}>
+                      {(() => {
+                        const warnings = getTimestampOrderWarnings(d);
+                        return warnings.length > 0 ? (
+                          <span title={`Out-of-order timestamps: ${warnings.join(" ")} Click Edit to fix.`}>
+                            <TriangleAlert size={14} className="inline mr-1 -mt-0.5 text-status-warning" aria-label="Out-of-order timestamps" />
+                          </span>
+                        ) : null;
+                      })()}
+                      {d.recurring && (() => {
+                        // Recurring: same root cause as an earlier incident. When the
+                        // earlier one is linked, the icon opens it.
+                        const related = incidents.find((x) => x.id === d.relatedIncidentId);
+                        return related ? (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(related)}
+                            title={`Recurring. Related to #${related.id}: ${related.title}`}
+                            className="inline-flex mr-1 -mt-0.5 align-middle text-[#d66a06] hover:opacity-70"
+                          >
+                            <Repeat2 size={14} aria-label="Recurring, open related incident" />
+                          </button>
+                        ) : (
+                          <span title="Recurring (no earlier incident linked)" className="inline-flex mr-1 -mt-0.5 align-middle text-muted-foreground">
+                            <Repeat2 size={14} aria-label="Recurring" />
+                          </span>
+                        );
+                      })()}
+                      {d.title}
+                    </td>
+                    <td className={TD + " tabular-nums text-xs font-medium whitespace-nowrap"}>{formatMinutes(outageMinutes(d))}</td>
+                    <td className={TD + " tabular-nums text-xs font-medium whitespace-nowrap"}>{formatMinutes(downtimeMinutes(d))}</td>
                     <td className={TD + " text-muted-foreground text-xs max-w-36"}>{d.cause || "-"}</td>
                     <td className={TD}>{d.dasCaused && <Check size={24} className="text-primary-clementine-900 mx-auto" />}</td>
                     <td className={TD}>{d.alerted && <Check size={24} className="text-primary-clementine-900 mx-auto" />}</td>
                     <td className={TD}>
+                      {d.postmortemUrl && (
+                        <a
+                          href={d.postmortemUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Open postmortem"
+                          className="inline-flex p-1.5 rounded-md hover:bg-secondary text-primary-clementine-900 transition-colors"
+                        >
+                          <FileText size={16} />
+                        </a>
+                      )}
+                    </td>
+                    <td className={TD}>
                       <div className="flex gap-1">
+                        {!d.acknowledgedAt && d.id != null && (
+                          <button
+                            onClick={() => acknowledge.mutate(d.id!)}
+                            disabled={acknowledge.isPending && acknowledge.variables === d.id}
+                            className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-[#d66a06] transition-colors disabled:opacity-50"
+                            title="Acknowledge (stamps the time now)"
+                          >
+                            <BellRing size={13} />
+                          </button>
+                        )}
+                        {!d.engagedAt && d.id != null && (
+                          <button
+                            onClick={() => engage.mutate(d.id!)}
+                            disabled={engage.isPending && engage.variables === d.id}
+                            className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-[#d66a06] transition-colors disabled:opacity-50"
+                            title="Start response (stamps the engaged time now)"
+                          >
+                            <Play size={13} />
+                          </button>
+                        )}
                         <button
                           onClick={() => openEdit(d)}
                           className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"

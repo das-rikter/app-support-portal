@@ -1,13 +1,15 @@
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import type { Incident, IncidentView } from '@/types/incident';
-import { extractYear, getMonthFromDate } from '@/lib/incidentUtils';
+import { isInRange, type DateRange } from '@/lib/dateRanges';
+import { affectsProduct } from '@/lib/incidentUtils';
 
-const CURRENT_YEAR = String(new Date().getFullYear());
-
-interface IncidentFilters {
-  year: string;
-  month: string;
+// Filters for the Incident Tracking page. The date range and the no-impact
+// toggle come from the URL (see hooks/useIncidentRange.ts, wired up in the
+// page); product, severity and ownership are only kept here.
+export interface IncidentFilters {
+  range: DateRange | null; // null until the page has read the URL
+  includeNoImpact: boolean;
   product: string;
   severity: string;
   ownership: string; // '' | 'Internal' | 'External'
@@ -15,9 +17,12 @@ interface IncidentFilters {
 
 interface IncidentState {
   filters: IncidentFilters;
-  filtered: Incident[];
-  activeView: IncidentView;
   incidents: Incident[];
+  /** Every filter applied, including the date range. What most charts use. */
+  filtered: Incident[];
+  /** Every filter EXCEPT the date range. For the standing last-12-months chart. */
+  filteredAnyDate: Incident[];
+  activeView: IncidentView;
   setView: (view: IncidentView) => void;
   setFilters: (filters: Partial<IncidentFilters>) => void;
   resetFilters: () => void;
@@ -25,27 +30,28 @@ interface IncidentState {
 }
 
 const DEFAULT_FILTERS: IncidentFilters = {
-  year: CURRENT_YEAR,
-  month: '',
+  range: null,
+  includeNoImpact: true,
   product: '',
   severity: '',
   ownership: '',
 };
 
-function applyFilters(incidents: Incident[], filters: IncidentFilters): Incident[] {
-  return incidents.filter((d) => {
-    if (filters.year) {
-      if (extractYear(d.date ?? '') !== filters.year) return false;
-    }
-    if (filters.month && getMonthFromDate(d.date ?? '') !== filters.month) return false;
-    if (filters.product && d.product !== filters.product) return false;
-    if (filters.severity && d.severity !== filters.severity) return false;
-    if (filters.ownership) {
-      if (filters.ownership === 'Internal' && !d.dasCaused) return false;
-      if (filters.ownership === 'External' && d.dasCaused) return false;
-    }
-    return true;
-  });
+function matchesNonDateFilters(d: Incident, f: IncidentFilters): boolean {
+  if (!f.includeNoImpact && d.impactLevel === 'none') return false;
+  if (f.product && !affectsProduct(d, f.product)) return false; // multi-app incidents match each of their products
+  if (f.severity && d.severity !== f.severity) return false;
+  if (f.ownership === 'Internal' && !d.dasCaused) return false;
+  if (f.ownership === 'External' && d.dasCaused) return false;
+  return true;
+}
+
+function applyFilters(incidents: Incident[], filters: IncidentFilters) {
+  const filteredAnyDate = incidents.filter((d) => matchesNonDateFilters(d, filters));
+  const filtered = filters.range
+    ? filteredAnyDate.filter((d) => isInRange(d.impactStart, filters.range!))
+    : filteredAnyDate;
+  return { filtered, filteredAnyDate };
 }
 
 export const useIncidentStore = create<IncidentState>()(
@@ -54,6 +60,7 @@ export const useIncidentStore = create<IncidentState>()(
       filters: DEFAULT_FILTERS,
       incidents: [],
       filtered: [],
+      filteredAnyDate: [],
       activeView: 'overview',
 
       setView: (view) => set({ activeView: view }),
@@ -61,19 +68,19 @@ export const useIncidentStore = create<IncidentState>()(
       setFilters: (newFilters) =>
         set((s) => {
           const filters = { ...s.filters, ...newFilters };
-          return { filters, filtered: applyFilters(s.incidents, filters) };
+          return { filters, ...applyFilters(s.incidents, filters) };
         }),
 
+      // Clears product / severity / ownership. The range and no-impact toggle
+      // live in the URL, so the FilterBar resets those there.
       resetFilters: () =>
-        set((s) => ({ filters: DEFAULT_FILTERS, filtered: applyFilters(s.incidents, DEFAULT_FILTERS) })),
+        set((s) => {
+          const filters = { ...s.filters, product: '', severity: '', ownership: '' };
+          return { filters, ...applyFilters(s.incidents, filters) };
+        }),
 
       setIncidents: (incidents) =>
-        set((s) => {
-          const years = [...new Set(incidents.map((d) => extractYear(d.date ?? '')).filter(Boolean))].sort();
-          const defaultYear = years[years.length - 1] || CURRENT_YEAR;
-          const filters = { ...s.filters, year: defaultYear };
-          return { incidents, filters, filtered: applyFilters(incidents, filters) };
-        }),
+        set((s) => ({ incidents, ...applyFilters(incidents, s.filters) })),
     }),
     { name: 'IncidentStore' }
   )

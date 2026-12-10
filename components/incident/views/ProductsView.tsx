@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useIncidentStore } from '@/store/useIncidentStore';
 import { PlotlyChart } from '@/components/incident/PlotlyChart';
-import { parseOutageHrs, isMultiApp, chartBase } from '@/lib/incidentUtils';
+import { affectsProduct, chartBase, downtimeMinutes, getProducts, incidentProducts, sumByProduct } from '@/lib/incidentUtils';
 import type { Incident } from '@/types/incident';
 
 const CARD_HEAD = 'flex justify-between items-start px-5 pt-[18px] pb-0';
@@ -22,10 +22,7 @@ function truncateName(name: string, maxLen = 42): string {
 }
 
 function buildOutageHoursChart(data: Incident[]) {
-  const byProdHrs: Record<string, number> = {};
-  data.forEach((d) => {
-    byProdHrs[d.product] = (byProdHrs[d.product] || 0) + parseOutageHrs(d.downtime);
-  });
+  const byProdHrs = sumByProduct(data, (d) => downtimeMinutes(d) / 60); // multi-app: full hours to each product
   const ph = Object.entries(byProdHrs)
     .filter(([, v]) => v > 0)
     .sort((a, b) => a[1] - b[1]);
@@ -54,11 +51,11 @@ function buildOutageHoursChart(data: Incident[]) {
 }
 
 function buildOwnershipChart(data: Incident[]) {
-  const sorted = [...new Set(data.map((d) => d.product))]
+  const sorted = getProducts(data)
     .map((p) => ({
       name: p,
-      internal: data.filter((d) => d.product === p && d.dasCaused).length,
-      external: data.filter((d) => d.product === p && !d.dasCaused).length,
+      internal: data.filter((d) => affectsProduct(d, p) && d.dasCaused).length,
+      external: data.filter((d) => affectsProduct(d, p) && !d.dasCaused).length,
     }))
     .sort((a, b) => (a.internal + a.external) - (b.internal + b.external));
   const prodList = sorted.map((p) => truncateName(p.name));
@@ -81,37 +78,26 @@ function buildOwnershipChart(data: Incident[]) {
 }
 
 function buildSummaryData(data: Incident[]) {
-  const byProdCnt: Record<string, number> = {};
-  data.forEach((d) => { byProdCnt[d.product] = (byProdCnt[d.product] || 0) + 1; });
+  // Multi-app incidents count toward each product they affected.
+  const byProdCnt = sumByProduct(data);
   const topCnt = Object.entries(byProdCnt).sort((a, b) => b[1] - a[1]);
   const maxCnt = topCnt[0]?.[1] || 1;
 
-  const byProdHrs: Record<string, number> = {};
-  data.forEach((d) => { byProdHrs[d.product] = (byProdHrs[d.product] || 0) + parseOutageHrs(d.downtime); });
+  const byProdHrs = sumByProduct(data, (d) => downtimeMinutes(d) / 60);
   const ph = Object.entries(byProdHrs).sort((a, b) => b[1] - a[1]);
   const maxHrs = ph[0]?.[1] || 1;
 
   const sevByProd: Record<string, { P1: number; P2: number; P3: number; P4: number }> = {};
   data.forEach((d) => {
-    if (!sevByProd[d.product]) sevByProd[d.product] = { P1: 0, P2: 0, P3: 0, P4: 0 };
-    sevByProd[d.product][d.severity]++;
+    for (const p of incidentProducts(d.product)) {
+      if (!sevByProd[p]) sevByProd[p] = { P1: 0, P2: 0, P3: 0, P4: 0 };
+      sevByProd[p][d.severity]++;
+    }
   });
   const maxP1 = Math.max(...Object.values(sevByProd).map((x) => x.P1 || 0), 1);
   const p1List = Object.entries(sevByProd).sort((a, b) => (b[1].P1 || 0) - (a[1].P1 || 0));
 
   return { topCnt, maxCnt, ph, maxHrs, p1List, maxP1 };
-}
-
-function MultiAppDivider() {
-  return (
-    <div className="flex items-center gap-4 my-8">
-      <div className="flex-1 h-px bg-border" />
-      <span className="text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full text-muted-foreground border border-border">
-        Multi-Application Incidents
-      </span>
-      <div className="flex-1 h-px bg-border" />
-    </div>
-  );
 }
 
 function SummaryGrid({ data, label }: { data: ReturnType<typeof buildSummaryData>; label: string }) {
@@ -130,7 +116,7 @@ function SummaryGrid({ data, label }: { data: ReturnType<typeof buildSummaryData
         </div>
       </div>
       <div className="border border-border rounded-2xl p-5 bg-card shadow-xs">
-        <div className="text-xs font-bold uppercase tracking-wide mb-3 text-muted-foreground">Outage Hours by {label}</div>
+        <div className="text-xs font-bold uppercase tracking-wide mb-3 text-muted-foreground">Hours to Mitigate by {label}</div>
         <div className="flex flex-col gap-2">
           {data.ph.map(([p, v]) => (
             <div key={p} className="flex justify-between items-center text-[13px]">
@@ -159,26 +145,19 @@ function SummaryGrid({ data, label }: { data: ReturnType<typeof buildSummaryData
 
 export function ProductsView() {
   const filtered = useIncidentStore((s) => s.filtered);
-  const singleApp = useMemo(() => filtered.filter((d) => !isMultiApp(d.product)), [filtered]);
-  const multiApp = useMemo(() => filtered.filter((d) => isMultiApp(d.product)), [filtered]);
-
-  const outageHoursChart = useMemo(() => buildOutageHoursChart(singleApp), [singleApp]);
-  const ownershipChart = useMemo(() => buildOwnershipChart(singleApp), [singleApp]);
-  const summaryData = useMemo(() => buildSummaryData(singleApp), [singleApp]);
-
-  const maOutageHoursChart = useMemo(() => buildOutageHoursChart(multiApp), [multiApp]);
-  const maOwnershipChart = useMemo(() => buildOwnershipChart(multiApp), [multiApp]);
-  const maSummaryData = useMemo(() => buildSummaryData(multiApp), [multiApp]);
+  const outageHoursChart = useMemo(() => buildOutageHoursChart(filtered), [filtered]);
+  const ownershipChart = useMemo(() => buildOwnershipChart(filtered), [filtered]);
+  const summaryData = useMemo(() => buildSummaryData(filtered), [filtered]);
 
   return (
     <div>
-      {/* ── Single-Application ── */}
+      {/* A multi-app incident counts toward each product it affected. */}
       <div className="grid grid-cols-2 gap-4 mb-4">
         <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
           <div className={CARD_HEAD}>
             <div>
-              <div className="text-sm font-bold text-foreground">Outage Hours by Product</div>
-              <div className="text-xs mt-0.5 text-muted-foreground">Total outage duration · log scale</div>
+              <div className="text-sm font-bold text-foreground">Time to Mitigate by Product</div>
+              <div className="text-xs mt-0.5 text-muted-foreground">Total hours, impact start → mitigated · log scale</div>
             </div>
             <span className={CARD_BADGE}>Impact</span>
           </div>
@@ -198,37 +177,6 @@ export function ProductsView() {
 
       <SummaryGrid data={summaryData} label="Product" />
 
-      {/* ── Multi-Application ── */}
-      {multiApp.length > 0 && (
-        <>
-          <MultiAppDivider />
-
-          <div className="grid grid-cols-2 gap-4 mb-4">
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Outage Hours by Product Pairing</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Total outage duration · log scale</div>
-                </div>
-                <span className={CARD_BADGE}>Impact</span>
-              </div>
-              <PlotlyChart data={maOutageHoursChart.data} layout={maOutageHoursChart.layout} className="h-80" />
-            </div>
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Internal vs External Ownership</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">DAS-caused vs partner/vendor by pairing</div>
-                </div>
-                <span className={CARD_BADGE}>Ownership</span>
-              </div>
-              <PlotlyChart data={maOwnershipChart.data} layout={maOwnershipChart.layout} className="h-80" />
-            </div>
-          </div>
-
-          <SummaryGrid data={maSummaryData} label="Product Pairing" />
-        </>
-      )}
     </div>
   );
 }

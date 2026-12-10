@@ -1,0 +1,2 @@
+id,date_found,area,summary,details,severity,status
+1,2026-12-10,Incident Tracking,Unfiltered first render,"On page load the store has no date range yet (range is null until the page copies it from the URL in an effect), so for one render every tab shows all incidents, ignoring the range. Corrects itself immediately. Files: store/useIncidentStore.ts (applyFilters treats a null range as no filter), app/(main)/incident-tracking/page.tsx. Possible fix: hold back rendering the views until the range is set.",low,open

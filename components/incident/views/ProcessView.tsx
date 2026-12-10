@@ -1,9 +1,16 @@
 "use client";
 
+import { TriangleAlert } from 'lucide-react';
+import { useSession } from 'next-auth/react';
+import Link from 'next/link';
 import { useMemo } from 'react';
 import { useIncidentStore } from '@/store/useIncidentStore';
 import { PlotlyChart } from '@/components/incident/PlotlyChart';
-import { parseOutageHrs, isMultiApp, MONTH_ORDER, CHART_COLORS, chartBase, getMonthFromDate } from '@/lib/incidentUtils';
+import { CHART_COLORS, chartBase } from '@/lib/incidentUtils';
+import { monthKey } from '@/lib/dateRanges';
+import { monthLabel } from '@/lib/incidentReporting';
+import { detectionMethodLabel } from '@/lib/incidentClassification';
+import { formatDurationMs, getTimestampOrderWarnings, summarizeIncidents, type MetricSummary } from '@/lib/incidentMetrics';
 import type { Incident } from '@/types/incident';
 
 const c = CHART_COLORS;
@@ -12,18 +19,9 @@ const ALERT_SRC_COLORS = [c.g, c.b, c.b2, c.o, c.o2, c.y, c.r, c.p, '#94a3b8', '
 const CARD_HEAD = 'flex justify-between items-start px-5 pt-[18px] pb-0';
 const CARD_BADGE = 'px-[10px] py-[5px] rounded-full text-[10px] font-extrabold uppercase tracking-[0.08em] bg-[rgba(214,106,6,0.10)] dark:bg-[rgba(214,106,6,0.18)] text-[#d66a06] whitespace-nowrap shrink-0';
 
-function truncateName(name: string, maxLen = 28): string {
-  return name.length <= maxLen ? name : name.slice(0, maxLen - 1) + '…';
-}
-
-function calcLeftMargin(names: string[]): number {
-  if (!names.length) return 50;
-  return Math.max(Math.max(...names.map((n) => n.length)) * 10 + 20, 60);
-}
-
 function buildAlertSourceChart(data: Incident[]) {
   const bySrc: Record<string, number> = {};
-  data.forEach((d) => { bySrc[d.alertSrc || 'Unknown'] = (bySrc[d.alertSrc || 'Unknown'] || 0) + 1; });
+  data.forEach((d) => { const m = detectionMethodLabel(d.detectionMethod); bySrc[m] = (bySrc[m] || 0) + 1; });
   const srcs = Object.entries(bySrc).sort((a, b) => b[1] - a[1]);
   return {
     data: [{
@@ -43,16 +41,16 @@ function buildAlertSourceChart(data: Incident[]) {
   };
 }
 
-function buildAlertCoverageChart(data: Incident[], allMonths: string[]) {
-  const alertByMonth: Record<string, number> = {};
-  allMonths.forEach((m) => {
-    const mData = data.filter((d) => getMonthFromDate(d.date) === m);
-    alertByMonth[m] = mData.length
-      ? Math.round((mData.filter((d) => d.alerted).length / mData.length) * 100)
-      : 0;
+// % alerted per Phoenix month ("YYYY-MM", so the same month in different years
+// stays apart). Only months that had incidents get a point: a month with none
+// has no coverage to measure.
+function buildAlertCoverageChart(data: Incident[]) {
+  const monthKeys = [...new Set(data.map((d) => monthKey(d.impactStart)))].sort();
+  const alertMonths = monthKeys.map(monthLabel);
+  const alertVals = monthKeys.map((key) => {
+    const mData = data.filter((d) => monthKey(d.impactStart) === key);
+    return Math.round((mData.filter((d) => d.alerted).length / mData.length) * 100);
   });
-  const alertMonths = Object.keys(alertByMonth).sort((a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b));
-  const alertVals = alertMonths.map((m) => alertByMonth[m]);
   return {
     data: [
       {
@@ -86,41 +84,6 @@ function buildAlertCoverageChart(data: Incident[], allMonths: string[]) {
   };
 }
 
-function buildMttrChart(data: Incident[]) {
-  const mttrByProd: Record<string, { total: number; n: number }> = {};
-  data.forEach((d) => {
-    if (!mttrByProd[d.product]) mttrByProd[d.product] = { total: 0, n: 0 };
-    mttrByProd[d.product].total += parseOutageHrs(d.downtime);
-    mttrByProd[d.product].n++;
-  });
-  const entries = Object.entries(mttrByProd)
-    .map(([p, v]) => [p, +(v.total / v.n).toFixed(1)] as [string, number])
-    .filter(([, v]) => v > 0)
-    .sort((a, b) => a[1] - b[1]);
-  const truncated = entries.map(([name]) => truncateName(name));
-  const autoMargin = calcLeftMargin(truncated);
-  return {
-    data: [{
-      type: 'bar',
-      orientation: 'h',
-      x: entries.map(([, v]) => v),
-      y: truncated,
-      customdata: entries.map(([name]) => name),
-      text: entries.map(([, v]) => `${v}h`),
-      textposition: 'outside',
-      textfont: { size: 11, color: 'var(--id-muted)' },
-      cliponaxis: false,
-      marker: { color: entries.map((_, i) => i === entries.length - 1 ? 'var(--id-blue)' : 'var(--id-blue-soft)') },
-      hovertemplate: '%{customdata}: %{x}h avg resolution<extra></extra>',
-    }],
-    layout: {
-      ...chartBase({ l: autoMargin, r: 80, t: 10, b: 40 }),
-      xaxis: { type: 'log', gridcolor: 'var(--id-border)', tickfont: { color: 'var(--id-text)' }, zeroline: false, ticksuffix: 'h', automargin: true },
-      yaxis: { gridcolor: 'var(--id-border)', tickfont: { color: 'var(--id-text)' }, zeroline: false, automargin: true },
-    },
-  };
-}
-
 function kpis(data: Incident[]) {
   const total = data.length;
   const alertedCount = data.filter((d) => d.alerted).length;
@@ -130,18 +93,6 @@ function kpis(data: Incident[]) {
     alertPct: Math.round((alertedCount / Math.max(total, 1)) * 100),
     dasCausedN: data.filter((d) => d.dasCaused).length,
   };
-}
-
-function MultiAppDivider() {
-  return (
-    <div className="flex items-center gap-4 my-8">
-      <div className="flex-1 h-px bg-border" />
-      <span className="text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full text-muted-foreground border border-border">
-        Multi-Application Incidents
-      </span>
-      <div className="flex-1 h-px bg-border" />
-    </div>
-  );
 }
 
 function KpiCard({ accent, children }: { accent: 'accent' | 'blue' | 'green' | 'warn'; children: React.ReactNode }) {
@@ -155,6 +106,95 @@ function KpiCard({ accent, children }: { accent: 'accent' | 'blue' | 'green' | '
     <div className="relative overflow-hidden bg-card rounded-2xl border border-border p-5 shadow-xs">
       <div className={`absolute top-0 left-0 right-0 h-0.75 rounded-t-2xl ${bar[accent]}`} />
       {children}
+    </div>
+  );
+}
+
+const MIN_N_FOR_STATS = 3;
+
+function MetricCard({ title, definition, summary }: { title: string; definition: string; summary: MetricSummary }) {
+  const enough = summary.n >= MIN_N_FOR_STATS;
+  return (
+    <KpiCard accent="blue">
+      <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{title}</div>
+      <div className="text-[11px] text-muted-foreground mb-3">{definition}</div>
+      {enough ? (
+        <>
+          <div className="text-xs text-muted-foreground">Median</div>
+          <div className="text-3xl font-bold tabular-nums leading-tight text-foreground">{formatDurationMs(summary.median)}</div>
+          <div className="mt-2 flex gap-4 text-xs text-muted-foreground tabular-nums">
+            <span>p90 <span className="font-semibold text-foreground">{formatDurationMs(summary.p90)}</span></span>
+            <span>Mean <span className="font-semibold text-foreground">{formatDurationMs(summary.mean)}</span></span>
+          </div>
+        </>
+      ) : (
+        <div className="text-sm font-semibold text-muted-foreground py-3">Insufficient data</div>
+      )}
+      {summary.negativeCount > 0 && (
+        <div className="mt-1 text-xs font-semibold text-[#d97706]">
+          {summary.negativeCount} with out-of-order timestamps (included; see the list above)
+        </div>
+      )}
+    </KpiCard>
+  );
+}
+
+// Incident response metrics, computed in code from the lifecycle timestamps.
+// Incidents missing a timestamp are left out of that metric. The count (n) is
+// used for the "insufficient data" check but not shown (Cameron, 2026-12-08).
+function MetricCards({ incidents }: { incidents: Incident[] }) {
+  const m = useMemo(() => summarizeIncidents(incidents), [incidents]);
+  return (
+    <div className="mb-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+        <MetricCard title="MTTD" definition="Impact start → detected" summary={m.mttd} />
+        <MetricCard title="MTTA" definition="Detected → acknowledged" summary={m.mtta} />
+        <MetricCard title="Time to Engage" definition="Acknowledged → engaged" summary={m.timeToEngage} />
+        <MetricCard title="Time to Mitigate" definition="Impact start → mitigated" summary={m.timeToMitigate} />
+        <MetricCard title="Time to Resolve" definition="Impact start → resolved" summary={m.timeToResolve} />
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Open incidents and incidents missing a timestamp are excluded from any MTTX metric that needs that timestamp.
+        A metric shows once at least {MIN_N_FOR_STATS} incidents have the timestamps it needs.
+        p90 uses the nearest-rank method, so when there are fewer than 10 incidents, p90 is simply the longest value.
+      </p>
+    </div>
+  );
+}
+
+// Lists incidents whose timestamps are out of order (e.g. resolved before
+// mitigated). They stay in the metrics, so this makes them easy to find and fix.
+// Admins get a "Fix" link that opens the incident's edit modal.
+function TimestampIssues({ incidents, isAdmin }: { incidents: Incident[]; isAdmin: boolean }) {
+  const issues = useMemo(
+    () => incidents
+      .map((inc) => ({ inc, warnings: getTimestampOrderWarnings(inc) }))
+      .filter((x) => x.warnings.length > 0),
+    [incidents]
+  );
+  if (issues.length === 0) return null;
+  return (
+    <div role="status" className="mb-4 flex gap-2 rounded-lg border border-bdr-alert-warning bg-status-warning-bg px-4 py-3 text-sm text-foreground">
+      <TriangleAlert size={16} className="text-status-warning shrink-0 mt-0.5" />
+      <div className="flex-1">
+        <p className="font-semibold">
+          {issues.length} {issues.length === 1 ? 'incident has' : 'incidents have'} out-of-order timestamps
+        </p>
+        <p className="text-xs text-muted-foreground">They are included in the metrics below. Fixing the timestamps corrects the numbers.</p>
+        <ul className="mt-2 flex flex-col gap-1">
+          {issues.map(({ inc, warnings }) => (
+            <li key={inc.id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+              <span className="font-semibold">{inc.title}</span>
+              <span className="text-muted-foreground">{warnings.join(' ')}</span>
+              {isAdmin && inc.id != null && (
+                <Link href={`/admin/incident-management?edit=${inc.id}`} className="font-semibold text-[#d66a06] hover:underline">
+                  Fix →
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
@@ -180,7 +220,7 @@ function KpiSection({ sa }: { sa: ReturnType<typeof kpis> }) {
         </div>
         <div className="text-xs font-bold uppercase tracking-wide mb-1 text-muted-foreground">DAS Caused</div>
         <div className="text-4xl font-bold tabular-nums leading-none text-foreground">{sa.dasCausedN}</div>
-        <div className="mt-2 text-xs text-muted-foreground">{Math.round((sa.dasCausedN / Math.max(sa.total, 1)) * 100)}% of incidents</div>
+        <div className="mt-2 text-xs text-muted-foreground">{Math.round((sa.dasCausedN / Math.max(sa.total, 1)) * 100)}% of incidents ({sa.dasCausedN} of {sa.total})</div>
       </KpiCard>
     </div>
   );
@@ -188,43 +228,25 @@ function KpiSection({ sa }: { sa: ReturnType<typeof kpis> }) {
 
 export function ProcessView() {
   const filtered = useIncidentStore((s) => s.filtered);
-  const incidents = useIncidentStore((s) => s.incidents);
+  const { data: session } = useSession();
+  const isAdmin = session?.user?.role === 'Admin';
 
-  const singleApp = useMemo(() => filtered.filter((d) => !isMultiApp(d.product)), [filtered]);
-  const multiApp = useMemo(() => filtered.filter((d) => isMultiApp(d.product)), [filtered]);
-
-  const ALL_MONTHS = useMemo(() =>
-    [...new Set(incidents.filter((d) => !isMultiApp(d.product)).map((d) => getMonthFromDate(d.date)).filter(Boolean))].sort(
-      (a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b)
-    ), [incidents]);
-
-  const ALL_MONTHS_MA = useMemo(() =>
-    [...new Set(incidents.filter((d) => isMultiApp(d.product)).map((d) => getMonthFromDate(d.date)).filter(Boolean))].sort(
-      (a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b)
-    ), [incidents]);
-
-  const sa = kpis(singleApp);
-  const ma = kpis(multiApp);
-
-  const alertSourceChart = useMemo(() => buildAlertSourceChart(singleApp), [singleApp]);
-  const alertCoverageChart = useMemo(() => buildAlertCoverageChart(singleApp, ALL_MONTHS), [singleApp, ALL_MONTHS]);
-  const mttrChart = useMemo(() => buildMttrChart(singleApp), [singleApp]);
-
-  const maAlertSourceChart = useMemo(() => buildAlertSourceChart(multiApp), [multiApp]);
-  const maAlertCoverageChart = useMemo(() => buildAlertCoverageChart(multiApp, ALL_MONTHS_MA), [multiApp, ALL_MONTHS_MA]);
-  const maMttrChart = useMemo(() => buildMttrChart(multiApp), [multiApp]);
+  // Every incident counts once here, multi-app incidents included.
+  const sa = kpis(filtered);
+  const alertSourceChart = useMemo(() => buildAlertSourceChart(filtered), [filtered]);
+  const alertCoverageChart = useMemo(() => buildAlertCoverageChart(filtered), [filtered]);
 
   return (
     <div>
-      {/* ── Single-Application KPIs ── */}
+      {/* ── KPIs ── */}
       <KpiSection sa={sa} />
 
       <div className="grid grid-cols-2 gap-4 mb-4">
         <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
           <div className={CARD_HEAD}>
             <div>
-              <div className="text-sm font-bold text-foreground">How Were We Alerted?</div>
-              <div className="text-xs mt-0.5 text-muted-foreground">Detection channel breakdown</div>
+              <div className="text-sm font-bold text-foreground">How Was It Detected?</div>
+              <div className="text-xs mt-0.5 text-muted-foreground">Detection method breakdown</div>
             </div>
             <span className={CARD_BADGE}>Detection</span>
           </div>
@@ -242,63 +264,9 @@ export function ProcessView() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 mb-4">
-        <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-          <div className={CARD_HEAD}>
-            <div>
-              <div className="text-sm font-bold text-foreground">Avg Resolution Time by Product</div>
-              <div className="text-xs mt-0.5 text-muted-foreground">Mean time to resolve · log scale</div>
-            </div>
-            <span className={CARD_BADGE}>MTTR</span>
-          </div>
-          <PlotlyChart data={mttrChart.data} layout={mttrChart.layout} className="h-80" />
-        </div>
-      </div>
+      <TimestampIssues incidents={filtered} isAdmin={isAdmin} />
+      <MetricCards incidents={filtered} />
 
-      {/* ── Multi-Application ── */}
-      {multiApp.length > 0 && (
-        <>
-          <MultiAppDivider />
-
-          <KpiSection sa={ma} />
-
-          <div className="grid grid-cols-2 gap-4 mb-4">
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">How Were We Alerted?</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Detection channel breakdown</div>
-                </div>
-                <span className={CARD_BADGE}>Detection</span>
-              </div>
-              <PlotlyChart data={maAlertSourceChart.data} layout={maAlertSourceChart.layout} className="h-80" />
-            </div>
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Alert Coverage by Month</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">% of incidents with triggered alerts</div>
-                </div>
-                <span className={CARD_BADGE}>Coverage</span>
-              </div>
-              <PlotlyChart data={maAlertCoverageChart.data} layout={maAlertCoverageChart.layout} className="h-80" />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 mb-4">
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Avg Resolution Time by Product Pairing</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Mean time to resolve · log scale</div>
-                </div>
-                <span className={CARD_BADGE}>MTTR</span>
-              </div>
-              <PlotlyChart data={maMttrChart.data} layout={maMttrChart.layout} className="h-80" />
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 }

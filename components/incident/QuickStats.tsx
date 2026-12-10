@@ -2,20 +2,20 @@
 
 import { cn } from '@/lib/utils';
 import { useIncidentStore } from '@/store/useIncidentStore';
-import { parseOutageHrs } from '@/lib/incidentUtils';
+import { downtimeMinutes } from '@/lib/incidentUtils';
 
 export function QuickStats() {
   const filtered = useIncidentStore((s) => s.filtered);
 
   const total = filtered.length;
   const p1 = filtered.filter((d) => d.severity === 'P1').length;
-  const outageHrs = filtered.reduce((s, d) => s + parseOutageHrs(d.downtime), 0);
+  const mitigateHrs = filtered.reduce((s, d) => s + downtimeMinutes(d) / 60, 0);
   const dasCaused = filtered.filter((d) => d.dasCaused).length;
 
   const stats = [
     { label: 'Total',       value: String(total),             colorClass: 'text-foreground' },
     { label: 'P1 Critical', value: String(p1),                colorClass: 'text-[#dc2626]' },
-    { label: 'Outage Hrs',  value: outageHrs.toFixed(0),      colorClass: 'text-foreground' },
+    { label: 'Hrs to Mitigate',  value: mitigateHrs.toFixed(0),      colorClass: 'text-foreground' },
     { label: 'DAS Caused',  value: String(dasCaused),         colorClass: 'text-[#d66a06]' },
   ];
 

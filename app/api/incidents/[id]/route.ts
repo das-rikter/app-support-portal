@@ -3,7 +3,9 @@ import { incidents } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { formToInsert, rowToIncident } from "@/lib/incidentDb";
 import logger from "@/lib/logger";
+import { validateRootCauseCategory } from "@/lib/rootCauseCategoryDb";
 import { IncidentFormSchema } from "@/schemas";
+import { validateRelatedIncident } from "../validateRelated";
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -69,6 +71,18 @@ export async function PUT(
   if (!parsed.success) {
     log.warn({ id: idNum, errors: parsed.error.flatten() }, "PUT /api/incidents/[id] - validation failed");
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 422 });
+  }
+
+  const relatedError = await validateRelatedIncident(parsed.data.relatedIncidentId, parsed.data.impactStart, idNum);
+  if (relatedError) {
+    log.warn({ id: idNum, error: relatedError }, "PUT /api/incidents/[id] - invalid related incident");
+    return NextResponse.json({ error: relatedError }, { status: 400 });
+  }
+
+  const categoryError = await validateRootCauseCategory(parsed.data.rootCauseCategory);
+  if (categoryError) {
+    log.warn({ id: idNum, error: categoryError }, "PUT /api/incidents/[id] - invalid root-cause category");
+    return NextResponse.json({ error: categoryError }, { status: 400 });
   }
 
   const [row] = await db
