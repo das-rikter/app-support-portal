@@ -49,4 +49,4 @@ export interface Incident {
   alerted: boolean;
 }
 
-export type IncidentView = 'overview' | 'products' | 'process' | 'incidents';
+export type IncidentView = 'overview' | 'products' | 'process';

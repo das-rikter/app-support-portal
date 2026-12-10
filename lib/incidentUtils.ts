@@ -72,12 +72,6 @@ export function outageMinutes(inc: Pick<Incident, 'impactStart' | 'resolvedAt'>)
   return minutesFromImpact(inc, inc.resolvedAt);
 }
 
-export function getMonths(data: Incident[]): string[] {
-  return [...new Set(data.map(incidentMonth).filter(Boolean))].sort(
-    (a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b)
-  );
-}
-
 export function getYears(data: Incident[]): string[] {
   return [...new Set(data.map(incidentYear))].sort();
 }

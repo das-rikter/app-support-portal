@@ -6,6 +6,8 @@ Read `AGENTS.md` and `CLAUDE.md` in the repo root first. Then read this file end
 > **Status (2026-12-01).** Rev 1 of this plan shipped in commit `aea6330`: Step 0, the five rev-1 timestamps with sources, `postmortem_url`, `deploy_triggered`, the acknowledge endpoint, the metrics library with Vitest, the metric cards, and Step 9 (shims retired). Rev 2 work continues from there.
 >
 > **Deviation decided by Cameron (2026-12-01):** timestamp order checks stay **warnings, not errors**. They live in `getTimestampOrderWarnings` (`lib/incidentMetrics.ts`), never block Save, and are **not** in Zod `superRefine`. Out-of-order incidents are included in the metrics, flagged, and listed with Fix links. The `superRefine` rules for `relatedIncidentId` (implies `recurring`, not self) are real validation and do go in Zod.
+>
+> **Superseded by section 9 (Reporting folds into Overview).** Kept for history. **Checkpoint C feedback (2026-12-07), overrides Step 7:** the Reporting tab drops the previous-period comparison and % change, shows no n values (cards still say "Insufficient data" and table cells are still greyed when n < 3), and the month-by-month chart shows incident counts only. Monthly median time to resolve may be added back later. `previousPeriod` stays in `lib/dateRanges.ts` (tested) in case the comparison returns.
 
 ## 1. Goal
 
@@ -184,6 +186,20 @@ New reporting page (or tab), all driven by one range selector:
 
 ### Step 8: Excel import and parity check
 
+> **Status (2026-12-08):** script built (`scripts/import-incidents.ts`, logic in `lib/incidentImport.ts`, 12 tests).
+> - It reads the sheet's own headers (e.g. "Incident Start", "Mitigation Time", "Incident Closure"), not the "Combined …" names below, and maps them as described in README "Importing the Excel incident log".
+> - Cameron decided the added columns are optional rather than required. Defaults:
+>   - audience and impact from "Internal or External Users Impacted" (0–3);
+>   - detection method from "Notification Method";
+>   - category from a cause lookup.
+> - Product aliases: CDXP, SMRM.
+> - Verified with a dry run on sample rows against the local DB.
+> - **2026-12-08:** Cameron imported the full log into the local DB.
+> - Next:
+>   - set the real outages (rows import as degraded);
+>   - review the categories (Cloud Services, DNS, Logging, Connector were guesses);
+>   - the section 6 acceptance checks, including parity against MTTX_Data.
+
 Cameron prepares a cleaned CSV export of the `Incident_tracking_main` sheet with these **added** columns: `audience`, `impact_level`, `root_cause_category`, `vendor`, `detection_method`, `related_row` (row number of the related incident in the same CSV, or blank).
 
 `scripts/import-incidents.ts` (run with `npx tsx`):
@@ -246,7 +262,39 @@ SLO/SLI registry and burn-rate views; persisting vendor events and linking them 
 
 **Outside the code (Cameron, not Claude Code):** before the portal replaces Excel, confirm where the production Postgres database lives, that automated backups exist, and that a test restore actually works.
 
-## 9. Roadmap context (for later sessions)
+## 9. Overhaul: fold Reporting into Overview (decided 2026-12-07, after Checkpoint C)
+
+**Why.** The Reporting tab duplicated the Overview (monthly chart, cause grouping, internally caused, alert coverage). The real need is the Overview with 3 / 6 / 12-month lookbacks. Primary users: Cameron and the team, watching trends and health and spotting recurring or look-alike incidents. Later (roadmap) this page also feeds the MSR (heatmaps, month-to-month trends). Do this **before Step 8** (the Excel import).
+
+**9.1 Range filter replaces Year / Month (all tabs).**
+- The FilterBar's Year and Month selects become one **Range** select: Last 3 months, Last 6 months (default), Last 12 months, Last month, Calendar year (with a year select), YTD, Custom (start and end dates).
+- "Last month" is the previous full Phoenix calendar month. "Calendar year" is Jan 1 to Dec 31 Phoenix time. Both go into `lib/dateRanges.ts` `getRange()`, with tests.
+- Product, Severity and Ownership filters stay. Add the **Include no-impact incidents** checkbox (default on) to the FilterBar.
+- The range applies to every tab (Overview, Products, Process & Reliability, All Incidents) through `useIncidentStore`. The range and the no-impact toggle live in the URL (`range`, `start`, `end`, `year`, `noimpact`; defaults omitted), so views can be bookmarked.
+
+**9.2 Overview changes.**
+- **Incidents by Month** always shows the **last 12 Phoenix months** (empty months included), whatever range is picked. It still follows Product / Severity / Ownership / no-impact. Label it "Last 12 months". It groups by year and month (today it groups by month name only, which merges years). Reuse `monthlyBreakdown`.
+- **Root Cause Categories** pie groups by `rootCauseCategory` (today it wrongly groups by free-text `cause`).
+- **Breakdown** table moves from Reporting into Overview, above the Incident Log: group-by select, count, median and p90 for time to mitigate and time to resolve, no n shown, cells based on fewer than 3 incidents greyed.
+- Incident Log: drop the duplicate "DAS Caused" column (same field as "Ownership").
+- Reporting's median cards are **not** ported: Process & Reliability already has them.
+
+**9.3 Delete the Reporting and All Incidents tabs.** Remove `ReportingView.tsx` and `IncidentsView.tsx`, their tabs in `ViewTabs`, the `reporting` / `incidents` view ids, and the `isReporting` special case in the page. Old `?view=` links fall back to Overview. All Incidents was redundant with the Overview's Incident Log and `/admin/incident-management` (Cameron, 2026-12-07).
+
+> **Status (2026-12-07):** 9.1–9.3 done (tests, `tsc`, lint and build pass); Cameron approved the Overview at Checkpoint C2. The Process & Reliability "Alert Coverage by Month" chart was also moved to year-month buckets so a range crossing a year does not merge months.
+>
+> **Status (2026-12-07):** 9.4 done. Migration `0006_fair_goblin_queen` (table + the 7 rows) applied locally by Cameron. API, validation, `RootCauseCategoryField` in the modal, and DB-sourced labels on the pie and Breakdown are in; tests, `tsc`, lint and build pass. Awaiting Cameron's browser check of adding a category. Step 8 (import) must validate categories against the table too.
+
+**9.4 Root-cause categories become editable data.**
+- New table `root_cause_categories`: `value` (text primary key, a slug such as `network`), `label`, `description`, `sort_order`, `active` (boolean, default true). The migration inserts the current 7 rows. `incidents.root_cause_category` stays a text column holding the value. Existing incidents are untouched.
+- `GET /api/root-cause-categories` (anyone signed in) and `POST` (Admin: add one). Incident POST/PUT check that the category exists (400 otherwise) instead of the Zod enum. `RootCauseCategory` becomes `string`.
+- Adding: an **"+ Add category"** option in the incident modal's category select opens a small inline form (label and description; the value is generated from the label). Renaming, reordering and deactivating are left to `npm run db:studio` for now. Deactivated categories are hidden from the form but still show on old incidents. There is no delete.
+- `unknown` stays the default and cannot be deactivated.
+- **Migration:** Cameron runs `npm run db:generate` in his own terminal. Review the SQL before `npm run db:migrate` (local only).
+
+**9.5 Docs and checks.** Update README and CLAUDE.md. `npm test`, `npx tsc --noEmit`, `npm run lint` and `npm run build` must pass. **CHECKPOINT C2:** Cameron reviews the Overview in the browser.
+
+## 10. Roadmap context (for later sessions)
 
 1. Incident schema v2, metrics, reporting views and Excel import (this plan)
 2. One month of side-by-side running with Excel, then retire Excel

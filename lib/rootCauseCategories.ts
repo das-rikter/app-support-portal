@@ -1,25 +1,41 @@
-// Root-cause categories (plan rev 2, section 2).
+// Root-cause categories. The list itself lives in the database
+// (root_cause_categories table, plan section 9.4) so Admins can add one without
+// a code change; the migration inserted the original 7. This file only holds
+// shared helpers: no database code, so the browser can use it too.
+//
 // Classification rule: the category is the cause the team could ACT on. If a
 // vendor event led the team to change settings and that change later caused
 // the incident, the category is "change" and the `vendor` field records the vendor.
-export const ROOT_CAUSE_CATEGORIES = [
-  { value: "change", label: "Change", description: "Code deploys, config changes, IaC/Terraform changes, DNS changes, new requirements we introduced" },
-  { value: "credentials_expiration", label: "Credentials & Expiration", description: "Expired secrets, keys, licenses, certificates, passwords" },
-  { value: "infrastructure", label: "Infrastructure / Server", description: "Server or host faults not caused by a change or capacity" },
-  { value: "capacity", label: "Capacity", description: "Disk, memory, CPU, connection or quota exhaustion (saturation)" },
-  { value: "data", label: "Data / Database", description: "Database faults, data pipeline problems" },
-  { value: "vendor", label: "Third-party / Vendor", description: "Cloud provider outages, partner and vendor failures outside our control" },
-  { value: "unknown", label: "Unknown / Under investigation", description: "Root cause not yet determined" },
-] as const;
 
-export type RootCauseCategory = (typeof ROOT_CAUSE_CATEGORIES)[number]["value"];
+/** A category's stored value (a slug such as "credentials_expiration"). */
+export type RootCauseCategory = string;
 
-// Just the values, in a shape z.enum() accepts.
-export const ROOT_CAUSE_CATEGORY_VALUES = ROOT_CAUSE_CATEGORIES.map((c) => c.value) as [
-  RootCauseCategory,
-  ...RootCauseCategory[],
-];
+/** One row of the root_cause_categories table, as the API returns it. */
+export interface RootCauseCategoryOption {
+  value: string;
+  label: string;
+  description: string;
+  sortOrder: number;
+  active: boolean; // inactive = hidden from the form, kept on old incidents
+}
 
-export function rootCauseLabel(value: string): string {
-  return ROOT_CAUSE_CATEGORIES.find((c) => c.value === value)?.label ?? value;
+/** The default for new incidents. It must always exist and stay active. */
+export const DEFAULT_ROOT_CAUSE_CATEGORY = "unknown";
+
+/** The label for a stored value, or the value itself if the list doesn't have it (yet). */
+export function rootCauseLabel(value: string, categories: RootCauseCategoryOption[]): string {
+  return categories.find((c) => c.value === value)?.label ?? value;
+}
+
+/**
+ * The stored value for a new category, made from its label:
+ * "Network / DNS" -> "network_dns". Lowercase letters and digits only,
+ * joined by single underscores. Empty when the label has no letters or digits.
+ */
+export function categoryValueFromLabel(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
 }

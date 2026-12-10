@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AUDIENCE_VALUES, DETECTION_METHOD_VALUES, IMPACT_LEVEL_VALUES } from "@/lib/incidentClassification";
-import { ROOT_CAUSE_CATEGORY_VALUES } from "@/lib/rootCauseCategories";
+import { DEFAULT_ROOT_CAUSE_CATEGORY } from "@/lib/rootCauseCategories";
 import { TIMESTAMP_SOURCES } from "@/types/incident";
 
 // --- Shared primitives ---
@@ -153,7 +153,9 @@ const postmortemUrl = z.union([
 const audience = z.enum(AUDIENCE_VALUES, { error: "Pick an audience" });
 const impactLevel = z.enum(IMPACT_LEVEL_VALUES, { error: "Pick an impact level" });
 const detectionMethod = z.enum(DETECTION_METHOD_VALUES, { error: "Pick a detection method" });
-const rootCauseCategory = z.enum(ROOT_CAUSE_CATEGORY_VALUES);
+// Root-cause categories are data (root_cause_categories table), so Zod only
+// checks the shape; the API routes check that the value exists.
+const rootCauseCategory = z.string().min(1, "Pick a root-cause category");
 
 export const DbIncidentSchema = z.object({
   id: z.number(),
@@ -217,7 +219,7 @@ export const IncidentFormSchema = z
     detectionMethod,
     detectionDetail: z.string().default(""),
     cause: z.string().default(""),
-    rootCauseCategory: rootCauseCategory.default("unknown"),
+    rootCauseCategory: rootCauseCategory.default(DEFAULT_ROOT_CAUSE_CATEGORY),
     vendor: z.string().default(""),
     dasCaused: z.boolean().default(false),
     deployTriggered: z.boolean().nullable().default(null), // null = unknown
@@ -240,6 +242,14 @@ export const IncidentFormSchema = z
   });
 
 export type IncidentForm = z.infer<typeof IncidentFormSchema>;
+
+// POST /api/root-cause-categories. The value is made from the label on the server.
+export const NewRootCauseCategorySchema = z.object({
+  label: z.string().trim().min(1, "Name is required").max(60, "Keep the name under 60 characters"),
+  description: z.string().trim().max(300, "Keep the description under 300 characters").default(""),
+});
+
+export type NewRootCauseCategory = z.infer<typeof NewRootCauseCategorySchema>;
 
 // --- User ---
 

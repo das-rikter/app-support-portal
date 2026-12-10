@@ -6,7 +6,9 @@ import Link from 'next/link';
 import { useMemo } from 'react';
 import { useIncidentStore } from '@/store/useIncidentStore';
 import { PlotlyChart } from '@/components/incident/PlotlyChart';
-import { isMultiApp, MONTH_ORDER, CHART_COLORS, chartBase, incidentMonth } from '@/lib/incidentUtils';
+import { isMultiApp, CHART_COLORS, chartBase } from '@/lib/incidentUtils';
+import { monthKey } from '@/lib/dateRanges';
+import { monthLabel } from '@/lib/incidentReporting';
 import { detectionMethodLabel } from '@/lib/incidentClassification';
 import { formatDurationMs, getTimestampOrderWarnings, summarizeIncidents, type MetricSummary } from '@/lib/incidentMetrics';
 import type { Incident } from '@/types/incident';
@@ -39,16 +41,16 @@ function buildAlertSourceChart(data: Incident[]) {
   };
 }
 
-function buildAlertCoverageChart(data: Incident[], allMonths: string[]) {
-  const alertByMonth: Record<string, number> = {};
-  allMonths.forEach((m) => {
-    const mData = data.filter((d) => incidentMonth(d) === m);
-    alertByMonth[m] = mData.length
-      ? Math.round((mData.filter((d) => d.alerted).length / mData.length) * 100)
-      : 0;
+// % alerted per Phoenix month ("YYYY-MM", so the same month in different years
+// stays apart). Only months that had incidents get a point: a month with none
+// has no coverage to measure.
+function buildAlertCoverageChart(data: Incident[]) {
+  const monthKeys = [...new Set(data.map((d) => monthKey(d.impactStart)))].sort();
+  const alertMonths = monthKeys.map(monthLabel);
+  const alertVals = monthKeys.map((key) => {
+    const mData = data.filter((d) => monthKey(d.impactStart) === key);
+    return Math.round((mData.filter((d) => d.alerted).length / mData.length) * 100);
   });
-  const alertMonths = Object.keys(alertByMonth).sort((a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b));
-  const alertVals = alertMonths.map((m) => alertByMonth[m]);
   return {
     data: [
       {
@@ -140,7 +142,6 @@ function MetricCard({ title, definition, summary }: { title: string; definition:
       ) : (
         <div className="text-sm font-semibold text-muted-foreground py-3">Insufficient data</div>
       )}
-      <div className="mt-2 text-xs text-muted-foreground">n = {summary.n}</div>
       {summary.negativeCount > 0 && (
         <div className="mt-1 text-xs font-semibold text-[#d97706]">
           {summary.negativeCount} with out-of-order timestamps (included; see the list above)
@@ -151,7 +152,8 @@ function MetricCard({ title, definition, summary }: { title: string; definition:
 }
 
 // Incident response metrics, computed in code from the lifecycle timestamps.
-// Incidents missing a timestamp are left out of that metric (that is what n shows).
+// Incidents missing a timestamp are left out of that metric. The count (n) is
+// used for the "insufficient data" check but not shown (Cameron, 2026-12-08).
 function MetricCards({ incidents }: { incidents: Incident[] }) {
   const m = useMemo(() => summarizeIncidents(incidents), [incidents]);
   return (
@@ -165,7 +167,7 @@ function MetricCards({ incidents }: { incidents: Incident[] }) {
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
         Open incidents and incidents missing a timestamp are excluded from any MTTX metric that needs that timestamp.
-        Needs n of {MIN_N_FOR_STATS} or more to show (minimally {MIN_N_FOR_STATS} incidents required to aggregate data).
+        A metric shows once at least {MIN_N_FOR_STATS} incidents have the timestamps it needs.
         p90 uses the nearest-rank method, so when there are fewer than 10 incidents, p90 is simply the longest value.
       </p>
     </div>
@@ -238,31 +240,20 @@ function KpiSection({ sa }: { sa: ReturnType<typeof kpis> }) {
 
 export function ProcessView() {
   const filtered = useIncidentStore((s) => s.filtered);
-  const incidents = useIncidentStore((s) => s.incidents);
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === 'Admin';
 
   const singleApp = useMemo(() => filtered.filter((d) => !isMultiApp(d.product)), [filtered]);
   const multiApp = useMemo(() => filtered.filter((d) => isMultiApp(d.product)), [filtered]);
 
-  const ALL_MONTHS = useMemo(() =>
-    [...new Set(incidents.filter((d) => !isMultiApp(d.product)).map((d) => incidentMonth(d)).filter(Boolean))].sort(
-      (a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b)
-    ), [incidents]);
-
-  const ALL_MONTHS_MA = useMemo(() =>
-    [...new Set(incidents.filter((d) => isMultiApp(d.product)).map((d) => incidentMonth(d)).filter(Boolean))].sort(
-      (a, b) => MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b)
-    ), [incidents]);
-
   const sa = kpis(singleApp);
   const ma = kpis(multiApp);
 
   const alertSourceChart = useMemo(() => buildAlertSourceChart(singleApp), [singleApp]);
-  const alertCoverageChart = useMemo(() => buildAlertCoverageChart(singleApp, ALL_MONTHS), [singleApp, ALL_MONTHS]);
+  const alertCoverageChart = useMemo(() => buildAlertCoverageChart(singleApp), [singleApp]);
 
   const maAlertSourceChart = useMemo(() => buildAlertSourceChart(multiApp), [multiApp]);
-  const maAlertCoverageChart = useMemo(() => buildAlertCoverageChart(multiApp, ALL_MONTHS_MA), [multiApp, ALL_MONTHS_MA]);
+  const maAlertCoverageChart = useMemo(() => buildAlertCoverageChart(multiApp), [multiApp]);
 
   return (
     <div>

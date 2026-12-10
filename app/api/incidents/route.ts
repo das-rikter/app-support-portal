@@ -3,6 +3,7 @@ import { incidents } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { formToInsert, rowToIncident } from "@/lib/incidentDb";
 import logger from "@/lib/logger";
+import { validateRootCauseCategory } from "@/lib/rootCauseCategoryDb";
 import { IncidentFormSchema } from "@/schemas";
 import { validateRelatedIncident } from "./validateRelated";
 import { desc } from "drizzle-orm";
@@ -52,6 +53,12 @@ export async function POST(request: NextRequest) {
   if (relatedError) {
     log.warn({ error: relatedError }, "POST /api/incidents - invalid related incident");
     return NextResponse.json({ error: relatedError }, { status: 400 });
+  }
+
+  const categoryError = await validateRootCauseCategory(parsed.data.rootCauseCategory);
+  if (categoryError) {
+    log.warn({ error: categoryError }, "POST /api/incidents - invalid root-cause category");
+    return NextResponse.json({ error: categoryError }, { status: 400 });
   }
 
   const [row] = await db

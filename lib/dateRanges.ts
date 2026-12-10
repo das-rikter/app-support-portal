@@ -5,7 +5,7 @@
 // A range is half-open: start <= t < end.
 import { zonedParts, zonedTimeToInstant } from "@/lib/reportingTimezone";
 
-export type RangePreset = "3m" | "6m" | "12m" | "ytd" | "custom";
+export type RangePreset = "3m" | "6m" | "12m" | "lastMonth" | "year" | "ytd" | "custom";
 
 export interface DateRange {
   start: Date; // inclusive
@@ -16,9 +16,18 @@ export const RANGE_PRESETS: { value: RangePreset; label: string }[] = [
   { value: "3m", label: "Last 3 months" },
   { value: "6m", label: "Last 6 months" },
   { value: "12m", label: "Last 12 months" },
+  { value: "lastMonth", label: "Last month" },
+  { value: "year", label: "Calendar year" },
   { value: "ytd", label: "Year to date" },
   { value: "custom", label: "Custom" },
 ];
+
+/** Extra input some presets need: custom start/end ("YYYY-MM-DD"), or the calendar year. */
+export interface RangeOptions {
+  start?: string;
+  end?: string;
+  year?: number;
+}
 
 export const DEFAULT_RANGE_PRESET: RangePreset = "6m";
 
@@ -29,24 +38,25 @@ function daysInMonth(year: number, month: number): number {
 }
 
 /**
- * Turns a preset into a range ending at `now`.
+ * Turns a preset into a range. Ranges that run "up to today" end at the
+ * midnight after today (Phoenix), not at `now`, so an incident logged later
+ * today still shows without reloading the page.
  *  - "3m" / "6m" / "12m": from midnight (Phoenix) on the same calendar day N
- *    months ago, up to now. If that day does not exist (May 31 minus 3 months),
+ *    months ago, through the end of today. If that day does not exist (May 31 minus 3 months),
  *    the last day of that month is used (Feb 28/29).
- *  - "ytd": from Jan 1 00:00 Phoenix of the current Phoenix year, up to now.
- *  - "custom": from midnight on `custom.start` through the END of `custom.end`
+ *  - "lastMonth": the previous full Phoenix calendar month.
+ *  - "year": Jan 1 through Dec 31 (Phoenix) of `options.year`, or of the
+ *    current Phoenix year when no year is given.
+ *  - "ytd": from Jan 1 00:00 Phoenix of the current Phoenix year, through the end of today.
+ *  - "custom": from midnight on `options.start` through the END of `options.end`
  *    (both "YYYY-MM-DD" Phoenix dates, end date inclusive). Throws a RangeError
  *    if a date is missing or invalid, or the start is after the end.
  */
-export function getRange(
-  preset: RangePreset,
-  now: Date,
-  custom?: { start: string; end: string }
-): DateRange {
+export function getRange(preset: RangePreset, now: Date, options: RangeOptions = {}): DateRange {
   if (preset === "custom") {
-    const s = parseDay(custom?.start);
-    const e = parseDay(custom?.end);
-    if (!s || !e) throw new RangeError("Custom range needs a valid start and end date (YYYY-MM-DD)");
+    const s = parseDay(options.start);
+    const e = parseDay(options.end);
+    if (!s || !e) throw new RangeError("Custom range needs a valid start and end date");
     const start = zonedTimeToInstant(s.year, s.month, s.day);
     const end = zonedTimeToInstant(e.year, e.month, e.day + 1); // midnight after the end date
     if (start.getTime() >= end.getTime()) throw new RangeError("Custom range start must be on or before the end date");
@@ -54,8 +64,17 @@ export function getRange(
   }
 
   const today = zonedParts(now);
+  const endOfToday = zonedTimeToInstant(today.year, today.month, today.day + 1);
   if (preset === "ytd") {
-    return { start: zonedTimeToInstant(today.year, 1, 1), end: now };
+    return { start: zonedTimeToInstant(today.year, 1, 1), end: endOfToday };
+  }
+  if (preset === "year") {
+    const year = options.year ?? today.year;
+    return { start: zonedTimeToInstant(year, 1, 1), end: zonedTimeToInstant(year + 1, 1, 1) };
+  }
+  if (preset === "lastMonth") {
+    // Month 0 rolls back to December of the previous year.
+    return { start: zonedTimeToInstant(today.year, today.month - 1, 1), end: zonedTimeToInstant(today.year, today.month, 1) };
   }
 
   // Step back N calendar months, then clamp the day to that month's length.
@@ -63,7 +82,27 @@ export function getRange(
   const year = Math.floor(totalMonths / 12);
   const month = (totalMonths % 12) + 1;
   const day = Math.min(today.day, daysInMonth(year, month));
-  return { start: zonedTimeToInstant(year, month, day), end: now };
+  return { start: zonedTimeToInstant(year, month, day), end: endOfToday };
+}
+
+/**
+ * The current Phoenix month plus the 11 before it, from the 1st of the oldest
+ * month through the end of today. Used by the standing "Incidents by Month" chart, which
+ * ignores the selected range.
+ */
+export function lastTwelveMonths(now: Date): DateRange {
+  const today = zonedParts(now);
+  return { start: zonedTimeToInstant(today.year, today.month - 11, 1), end: zonedTimeToInstant(today.year, today.month, today.day + 1) };
+}
+
+/** "YYYY-MM-DD" (Phoenix) of the first and last day of a range, for labels and date inputs. */
+export function rangeDays(range: DateRange): { first: string; last: string } {
+  return { first: phoenixDay(range.start), last: phoenixDay(new Date(range.end.getTime() - 1)) }; // end is exclusive
+}
+
+function phoenixDay(d: Date): string {
+  const p = zonedParts(d);
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
 }
 
 /** The period of the same length that ends exactly where `range` starts. */

@@ -6,7 +6,7 @@ An internal support portal for monitoring application uptime, tracking incidents
 
 - **Home — Internal Status Dashboard** — Live Better Stack uptime monitoring across 8 product groups with 7-day history grid, auto-refreshes every 60 seconds
 - **Partner Status** — Live third-party vendor status for infrastructure (Azure, AWS, Twilio, SendGrid, Mailgun) and advertising platforms; pulls from vendor RSS feeds and Statuspage APIs, auto-refreshes every 5 minutes
-- **Incident Tracking** — System of record for incidents: lifecycle timestamps (impact start → detected → acknowledged → engaged → mitigated → resolved), classification (audience, impact, detection method, root cause, recurrence), MTTD / MTTA / time to engage / time to mitigate / time to resolve metrics, and full CRUD with Admin/Viewer role enforcement
+- **Incident Tracking** — System of record for incidents: lifecycle timestamps (impact start → detected → acknowledged → engaged → mitigated → resolved), classification (audience, impact, detection method, root cause, recurrence), MTTD / MTTA / time to engage / time to mitigate / time to resolve metrics, a date range filter (last 3 / 6 / 12 months, last month, calendar year, YTD, custom) with group-by breakdowns, and full CRUD with Admin/Viewer role enforcement
 - **Weekly Bug Report** — Jira-integrated bug report view with metrics and filtering
 - **User Management** — Admin-only user role assignment and account management
 
@@ -83,6 +83,7 @@ npm run db:generate  # Generate Drizzle schema migrations (interactive: run in y
 npm run db:migrate   # Run pending database migrations
 npm run db:studio    # Launch Drizzle Studio (database browser)
 npm run db:seed      # Insert 7 fake [SAMPLE] incidents (lib/incidentData.ts)
+npm run db:import -- <file.csv> [--parity | --commit]   # Import the Excel incident log (see below)
 ```
 
 ## Tech Stack
@@ -140,7 +141,7 @@ Six lifecycle timestamps, stored as `timestamptz` (UTC). The form takes them in 
 
 "Alerted" is not stored: an incident counts as alerted when its detection method is Datadog, Better Stack or internal tooling.
 
-**Root-cause categories** (`lib/rootCauseCategories.ts`). The category is the cause the team could act on: if a vendor event led us to change settings and that change caused the incident, the category is `change` and `vendor` records the vendor.
+**Root-cause categories** are stored in the `root_cause_categories` table, which starts with the 7 below. Admins can add one from the incident form (**+ Add category…** in the Root Cause Category list). To rename, reorder or hide one, use `npm run db:studio`: change `label`, `sort_order` or set `active` to false. Never delete a category (incidents may use it), and keep `unknown` active, since it is the default. The category is the cause the team could act on: if a vendor event led us to change settings and that change caused the incident, the category is `change` and `vendor` records the vendor.
 
 | Value | Label | Covers |
 |---|---|---|
@@ -170,9 +171,57 @@ Always computed in code (`lib/incidentMetrics.ts`), never stored:
 - Timestamp order checks (detected ≥ impact start, acknowledged ≥ detected, engaged ≥ acknowledged, mitigated ≥ impact start, resolved ≥ mitigated) are **warnings only**: the form shows them but still saves. Out-of-order incidents stay in the metrics, are flagged on the cards, and are listed above them; Admins get a **Fix →** link that opens the incident's edit modal.
 - Hour totals in the charts and tables are labeled "Time to Mitigate" (impact start → mitigated) or "Time to Resolve" (impact start → resolved).
 
+### Date range and Overview
+
+Every Incident Tracking tab is filtered by one date range: last 3 / 6 / 12 months, last month, a calendar year, year to date, or a custom range (default: last 6 months). The range and the **Include no-impact incidents** toggle (on by default) are kept in the URL, so a view can be bookmarked or shared.
+
+The Overview tab also has:
+
+- **Incidents by Month:** always the last 12 Phoenix months, whatever range is selected (the other filters still apply).
+- **Root Cause Categories:** share of incidents per root-cause category.
+- **Breakdown:** group by audience, impact level, root-cause category, cause, detection method, internally caused, recurring, product or severity. Each row shows the count and median / p90 for time to mitigate and time to resolve. Numbers based on fewer than 3 incidents are greyed out.
+
+The full incident list is the Overview's Incident Log, or the Incident Management page for Admins.
+
 ### Reporting time zone
 
 All reporting (month and year grouping, range boundaries, "today", YTD) uses **America/Phoenix**, defined once in `lib/reportingTimezone.ts`, whatever the viewer's browser time zone is. An incident at 6:30 PM Phoenix on Jan 31 counts in January everywhere. Date ranges (last 3 / 6 / 12 months, YTD, custom, and the previous equal-length period) come from `lib/dateRanges.ts`.
+
+## Importing the Excel incident log
+
+`scripts/import-incidents.ts` loads the Excel incident log, saved as CSV (File > Save As > CSV UTF-8), into the database. The mapping rules are in `lib/incidentImport.ts`.
+
+```bash
+npm run db:import -- path/to/incidents.csv            # dry run: checks every row, writes nothing
+npm run db:import -- path/to/incidents.csv --parity   # dry run plus per-month mean / median, to compare with MTTX_Data
+npm run db:import -- path/to/incidents.csv --commit   # insert (all or nothing)
+```
+
+- The sheet's own columns are used as they are. Excel times are read as Phoenix time.
+- **Users Impacted** sets the audience and impact level:
+  - 0: impact None, audience External.
+  - 1: Internal.
+  - 2: External.
+  - 3: Both.
+  - Impacted rows import as Degraded; change the real outages to Outage afterwards.
+- **Notification Method** sets the detection method. "Internal Alerts" becomes Internal tooling.
+- The sheet's Internal Alert column is only checked against the detection method, not stored.
+- **Root Cause** is kept as the cause. Its category comes from the `CAUSE_CATEGORIES` list in `lib/incidentImport.ts`; causes not in the list become Unknown. The dry run prints the full cause-to-category list to review.
+- Product names "Consumer Data & Experience Platform" and "Social Media and Reputation Management" become CDXP and SMRM (`PRODUCT_ALIASES`).
+- Optional extra columns override the defaults per row. Leave them blank to use the defaults:
+  - `audience`, `impact_level`, `root_cause_category`, `detection_method`: a value or a label.
+  - `vendor`, `function`: free text.
+  - `related_row`: the CSV line number of the earlier incident; the header is line 1.
+- **Errors** stop `--commit`:
+  - a date without a time;
+  - an unknown notification method;
+  - a bad 0/1 flag;
+  - a `related_row` on a non-recurring row.
+- **Warnings** don't stop it:
+  - out-of-order times;
+  - Internal Alert disagreeing with the method;
+  - recurring with no `related_row`.
+- `--commit` refuses to insert an incident whose title and start time are already in the database, so running it twice can't duplicate rows. It does not remove the `[SAMPLE]` incidents; delete those yourself first if you don't want them.
 
 ## Roles
 

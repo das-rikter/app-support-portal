@@ -35,7 +35,7 @@ import {
   type IncidentTimestamps,
 } from "@/lib/incidentMetrics";
 import { incidentDateLabel, incidentTime } from "@/lib/incidentUtils";
-import { ROOT_CAUSE_CATEGORIES } from "@/lib/rootCauseCategories";
+import { RootCauseCategoryField } from "@/components/incident/RootCauseCategoryField";
 import { IncidentFormSchema, type IncidentForm } from "@/schemas";
 import { TIMESTAMP_SOURCES, type Incident, type TimestampSource } from "@/types/incident";
 
@@ -726,21 +726,11 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
                   {causes.map((c) => <option key={c.cause} value={c.cause} />)}
                 </datalist>
               </div>
-              <div className={fieldCls}>
-                <label className={labelCls}>Root Cause Category</label>
-                <select
-                  className={inputCls}
-                  value={form.rootCauseCategory}
-                  onChange={(e) => set("rootCauseCategory", e.target.value as IncidentForm["rootCauseCategory"])}
-                >
-                  {ROOT_CAUSE_CATEGORIES.map((c) => (
-                    <option key={c.value} value={c.value} title={c.description}>{c.label}</option>
-                  ))}
-                </select>
-                <span className="text-[11px] text-muted-foreground">
-                  {ROOT_CAUSE_CATEGORIES.find((c) => c.value === form.rootCauseCategory)?.description}
-                </span>
-              </div>
+              <RootCauseCategoryField
+                value={form.rootCauseCategory}
+                onChange={(v) => set("rootCauseCategory", v)}
+                styles={{ input: inputCls, label: labelCls, field: fieldCls, button: stampBtnCls }}
+              />
               <div className={fieldCls}>
                 <label className={labelCls}>Vendor</label>
                 <input

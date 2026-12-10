@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getRange, isInRange, monthKey, monthsInRange, previousPeriod } from "./dateRanges";
+import { getRange, isInRange, lastTwelveMonths, monthKey, monthsInRange, previousPeriod, rangeDays } from "./dateRanges";
 import { reportingYear, zonedTimeToInstant } from "./reportingTimezone";
 
 // Run as if the machine were in Tokyo, so these tests prove that reporting
@@ -26,7 +26,7 @@ describe("getRange presets", () => {
     expect(iso(getRange("3m", now).start)).toBe("2026-09-03T07:00:00.000Z");
     expect(iso(getRange("6m", now).start)).toBe("2026-06-03T07:00:00.000Z");
     expect(iso(getRange("12m", now).start)).toBe("2025-12-03T07:00:00.000Z");
-    expect(getRange("6m", now).end).toBe(now);
+    expect(iso(getRange("6m", now).end)).toBe("2026-12-04T07:00:00.000Z"); // end of Dec 3 Phoenix
   });
 
   it("clamps to the end of a shorter month (May 31 minus 3 months = Feb 28)", () => {
@@ -41,15 +41,55 @@ describe("getRange presets", () => {
     expect(iso(getRange("ytd", now).start)).toBe("2026-01-01T07:00:00.000Z");
   });
 
-  it("YTD on January 1 (09:00 Phoenix) covers just that morning", () => {
+  it("YTD on January 1 covers just that day", () => {
     const jan1 = z("2027-01-01T16:00:00.000Z");
     const r = getRange("ytd", jan1);
     expect(iso(r.start)).toBe("2027-01-01T07:00:00.000Z");
-    expect(r.end).toBe(jan1);
+    expect(iso(r.end)).toBe("2027-01-02T07:00:00.000Z");
   });
 
   it("YTD at 05:00 UTC on Jan 1 is still the PREVIOUS year in Phoenix (Dec 31, 22:00)", () => {
     expect(iso(getRange("ytd", z("2027-01-01T05:00:00.000Z")).start)).toBe("2026-01-01T07:00:00.000Z");
+  });
+
+  it("last month is the previous full Phoenix month", () => {
+    const r = getRange("lastMonth", now);
+    expect(iso(r.start)).toBe("2026-11-01T07:00:00.000Z");
+    expect(iso(r.end)).toBe("2026-12-01T07:00:00.000Z");
+  });
+
+  it("last month in January is December of the previous year", () => {
+    const r = getRange("lastMonth", z("2027-01-15T17:00:00.000Z"));
+    expect(iso(r.start)).toBe("2026-12-01T07:00:00.000Z");
+    expect(iso(r.end)).toBe("2027-01-01T07:00:00.000Z");
+  });
+
+  it("calendar year covers Jan 1 through Dec 31 of the chosen year", () => {
+    const r = getRange("year", now, { year: 2025 });
+    expect(iso(r.start)).toBe("2025-01-01T07:00:00.000Z");
+    expect(iso(r.end)).toBe("2026-01-01T07:00:00.000Z");
+  });
+
+  it("calendar year defaults to the current Phoenix year", () => {
+    expect(iso(getRange("year", now).start)).toBe("2026-01-01T07:00:00.000Z");
+  });
+});
+
+describe("lastTwelveMonths", () => {
+  it("starts on the 1st, 11 months before the current month, and crosses the year", () => {
+    const now = z("2026-12-03T17:00:00.000Z");
+    const r = lastTwelveMonths(now);
+    expect(iso(r.start)).toBe("2026-01-01T07:00:00.000Z");
+    expect(iso(r.end)).toBe("2026-12-04T07:00:00.000Z");
+    expect(monthsInRange(lastTwelveMonths(z("2026-03-10T17:00:00.000Z")))).toHaveLength(12);
+    expect(monthsInRange(lastTwelveMonths(z("2026-03-10T17:00:00.000Z")))[0]).toBe("2025-04");
+  });
+});
+
+describe("rangeDays", () => {
+  it("gives the first and last Phoenix day (the end is exclusive)", () => {
+    const march = getRange("custom", new Date(), { start: "2026-03-01", end: "2026-03-31" });
+    expect(rangeDays(march)).toEqual({ first: "2026-03-01", last: "2026-03-31" });
   });
 });
 

@@ -49,6 +49,21 @@ export const incidents = pgTable("incidents", {
   index("incidents_related_incident_idx").on(t.relatedIncidentId),
 ]);
 
+// Root-cause categories an incident can be filed under (plan section 9.4).
+// Stored as data so Admins can add one without a code change. The migration
+// inserts the original 7. incidents.root_cause_category holds `value`; the API
+// checks that it exists. Never delete a row: set active = false to hide it
+// from the form, and old incidents keep their category. "unknown" is the
+// default and must stay active.
+export const rootCauseCategories = pgTable("root_cause_categories", {
+  value: text("value").primaryKey(),            // slug, e.g. "credentials_expiration"; never changes
+  label: text("label").notNull(),               // shown in the UI; safe to rename
+  description: text("description").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+});
+
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   email: text("email").notNull().unique(),
@@ -60,5 +75,6 @@ export const users = pgTable("users", {
 
 export type IncidentRow = typeof incidents.$inferSelect;
 export type NewIncident = typeof incidents.$inferInsert;
+export type RootCauseCategoryRow = typeof rootCauseCategories.$inferSelect;
 export type UserRow = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
