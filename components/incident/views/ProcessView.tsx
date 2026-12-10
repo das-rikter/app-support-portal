@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useMemo } from 'react';
 import { useIncidentStore } from '@/store/useIncidentStore';
 import { PlotlyChart } from '@/components/incident/PlotlyChart';
-import { isMultiApp, CHART_COLORS, chartBase } from '@/lib/incidentUtils';
+import { CHART_COLORS, chartBase } from '@/lib/incidentUtils';
 import { monthKey } from '@/lib/dateRanges';
 import { monthLabel } from '@/lib/incidentReporting';
 import { detectionMethodLabel } from '@/lib/incidentClassification';
@@ -93,18 +93,6 @@ function kpis(data: Incident[]) {
     alertPct: Math.round((alertedCount / Math.max(total, 1)) * 100),
     dasCausedN: data.filter((d) => d.dasCaused).length,
   };
-}
-
-function MultiAppDivider() {
-  return (
-    <div className="flex items-center gap-4 my-8">
-      <div className="flex-1 h-px bg-border" />
-      <span className="text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full text-muted-foreground border border-border">
-        Multi-Application Incidents
-      </span>
-      <div className="flex-1 h-px bg-border" />
-    </div>
-  );
 }
 
 function KpiCard({ accent, children }: { accent: 'accent' | 'blue' | 'green' | 'warn'; children: React.ReactNode }) {
@@ -243,21 +231,14 @@ export function ProcessView() {
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === 'Admin';
 
-  const singleApp = useMemo(() => filtered.filter((d) => !isMultiApp(d.product)), [filtered]);
-  const multiApp = useMemo(() => filtered.filter((d) => isMultiApp(d.product)), [filtered]);
-
-  const sa = kpis(singleApp);
-  const ma = kpis(multiApp);
-
-  const alertSourceChart = useMemo(() => buildAlertSourceChart(singleApp), [singleApp]);
-  const alertCoverageChart = useMemo(() => buildAlertCoverageChart(singleApp), [singleApp]);
-
-  const maAlertSourceChart = useMemo(() => buildAlertSourceChart(multiApp), [multiApp]);
-  const maAlertCoverageChart = useMemo(() => buildAlertCoverageChart(multiApp), [multiApp]);
+  // Every incident counts once here, multi-app incidents included.
+  const sa = kpis(filtered);
+  const alertSourceChart = useMemo(() => buildAlertSourceChart(filtered), [filtered]);
+  const alertCoverageChart = useMemo(() => buildAlertCoverageChart(filtered), [filtered]);
 
   return (
     <div>
-      {/* ── Single-Application KPIs ── */}
+      {/* ── KPIs ── */}
       <KpiSection sa={sa} />
 
       <div className="grid grid-cols-2 gap-4 mb-4">
@@ -283,43 +264,9 @@ export function ProcessView() {
         </div>
       </div>
 
-      <TimestampIssues incidents={singleApp} isAdmin={isAdmin} />
-      <MetricCards incidents={singleApp} />
+      <TimestampIssues incidents={filtered} isAdmin={isAdmin} />
+      <MetricCards incidents={filtered} />
 
-      {/* ── Multi-Application ── */}
-      {multiApp.length > 0 && (
-        <>
-          <MultiAppDivider />
-
-          <KpiSection sa={ma} />
-
-          <div className="grid grid-cols-2 gap-4 mb-4">
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">How Was It Detected?</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Detection method breakdown</div>
-                </div>
-                <span className={CARD_BADGE}>Detection</span>
-              </div>
-              <PlotlyChart data={maAlertSourceChart.data} layout={maAlertSourceChart.layout} className="h-80" />
-            </div>
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Alert Coverage by Month</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">% of incidents with triggered alerts</div>
-                </div>
-                <span className={CARD_BADGE}>Coverage</span>
-              </div>
-              <PlotlyChart data={maAlertCoverageChart.data} layout={maAlertCoverageChart.layout} className="h-80" />
-            </div>
-          </div>
-
-          <TimestampIssues incidents={multiApp} isAdmin={isAdmin} />
-          <MetricCards incidents={multiApp} />
-        </>
-      )}
     </div>
   );
 }

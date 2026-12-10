@@ -3,7 +3,7 @@
 import { BreakdownTable } from '@/components/incident/BreakdownTable';
 import { IncidentLog } from '@/components/incident/IncidentLog';
 import { PlotlyChart } from '@/components/incident/PlotlyChart';
-import { CHART_COLORS, chartBase, isMultiApp, downtimeMinutes } from '@/lib/incidentUtils';
+import { CHART_COLORS, chartBase, downtimeMinutes, sumByProduct } from '@/lib/incidentUtils';
 import { lastTwelveMonths } from '@/lib/dateRanges';
 import { monthlyBreakdown, type MonthRow } from '@/lib/incidentReporting';
 import { rootCauseLabel, type RootCauseCategoryOption } from '@/lib/rootCauseCategories';
@@ -40,8 +40,7 @@ function buildMonthlyChart(rows: MonthRow[]) {
 }
 
 function buildDowntimeChart(data: Incident[]) {
-  const dtByProd: Record<string, number> = {};
-  data.forEach((d) => { dtByProd[d.product] = (dtByProd[d.product] || 0) + downtimeMinutes(d) / 60; });
+  const dtByProd = sumByProduct(data, (d) => downtimeMinutes(d) / 60); // multi-app: full hours to each product
   const entries = Object.entries(dtByProd).sort((a, b) => b[1] - a[1]);
   const autoMargin = calcLeftMargin(entries.map((e) => e[0]));
   return {
@@ -67,8 +66,7 @@ function buildDowntimeChart(data: Incident[]) {
 }
 
 function buildProductVolChart(data: Incident[]) {
-  const byProd: Record<string, number> = {};
-  data.forEach((d) => { byProd[d.product] = (byProd[d.product] || 0) + 1; });
+  const byProd = sumByProduct(data); // multi-app: counts toward each product
   const prods = Object.entries(byProd).sort((a, b) => b[1] - a[1]);
   const autoMargin = calcLeftMargin(prods.map((p) => p[0]));
   return {
@@ -119,18 +117,6 @@ function buildCausesChart(data: Incident[], categories: RootCauseCategoryOption[
   };
 }
 
-function MultiAppDivider() {
-  return (
-    <div className="flex items-center gap-4 my-8">
-      <div className="flex-1 h-px bg-border" />
-      <span className="text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full text-muted-foreground border border-border">
-        Multi-Application Incidents
-      </span>
-      <div className="flex-1 h-px bg-border" />
-    </div>
-  );
-}
-
 const CARD_HEAD = 'flex justify-between items-start px-5 pt-[18px] pb-0';
 const CARD_BADGE = 'px-[10px] py-[5px] rounded-full text-[10px] font-extrabold uppercase tracking-[0.08em] bg-[rgba(214,106,6,0.10)] dark:bg-[rgba(214,106,6,0.18)] text-[#d66a06] whitespace-nowrap shrink-0';
 
@@ -152,51 +138,30 @@ function KpiCard({ accent, children }: { accent: 'accent' | 'blue' | 'green' | '
 export function OverviewView() {
   const filtered = useIncidentStore((s) => s.filtered);
   const filteredAnyDate = useIncidentStore((s) => s.filteredAnyDate);
-  const singleApp = useMemo(() => filtered.filter((d) => !isMultiApp(d.product)), [filtered]);
-  const multiApp = useMemo(() => filtered.filter((d) => isMultiApp(d.product)), [filtered]);
-
   // "Incidents by Month" always shows the last 12 months, whatever range is
   // selected (the other filters still apply).
   const [now] = useState(() => new Date());
-  const monthly = useMemo(() => {
-    const months = lastTwelveMonths(now);
-    return {
-      single: monthlyBreakdown(filteredAnyDate.filter((d) => !isMultiApp(d.product)), months),
-      multi: monthlyBreakdown(filteredAnyDate.filter((d) => isMultiApp(d.product)), months),
-    };
-  }, [filteredAnyDate, now]);
+  const monthly = useMemo(() => monthlyBreakdown(filteredAnyDate, lastTwelveMonths(now)), [filteredAnyDate, now]);
 
-  const total = singleApp.length;
-  const p1Count = singleApp.filter((d) => d.severity === 'P1').length;
-  const totalHrs = singleApp.reduce((s, d) => s + downtimeMinutes(d) / 60, 0);
-  const alertPct = Math.round((singleApp.filter((d) => d.alerted).length / Math.max(total, 1)) * 100);
-  const dasCausedPct = Math.round((singleApp.filter((d) => d.dasCaused).length / Math.max(total, 1)) * 100);
-
-  const maTotal = multiApp.length;
-  const maP1Count = multiApp.filter((d) => d.severity === 'P1').length;
-  const maTotalHrs = multiApp.reduce((s, d) => s + downtimeMinutes(d) / 60, 0);
-  const maAlertPct = Math.round((multiApp.filter((d) => d.alerted).length / Math.max(maTotal, 1)) * 100);
-  const maDasCausedPct = Math.round((multiApp.filter((d) => d.dasCaused).length / Math.max(maTotal, 1)) * 100);
+  // Totals count each incident once, including multi-app incidents.
+  const total = filtered.length;
+  const p1Count = filtered.filter((d) => d.severity === 'P1').length;
+  const totalHrs = filtered.reduce((s, d) => s + downtimeMinutes(d) / 60, 0);
+  const alertPct = Math.round((filtered.filter((d) => d.alerted).length / Math.max(total, 1)) * 100);
+  const dasCausedPct = Math.round((filtered.filter((d) => d.dasCaused).length / Math.max(total, 1)) * 100);
 
   const { data: categories = [] } = useRootCauseCategories();
 
   const charts = useMemo(() => ({
-    monthly: buildMonthlyChart(monthly.single),
-    downtime: buildDowntimeChart(singleApp),
-    productVol: buildProductVolChart(singleApp),
-    causes: buildCausesChart(singleApp, categories),
-  }), [monthly, singleApp, categories]);
-
-  const maCharts = useMemo(() => ({
-    monthly: buildMonthlyChart(monthly.multi),
-    downtime: buildDowntimeChart(multiApp),
-    productVol: buildProductVolChart(multiApp),
-    causes: buildCausesChart(multiApp, categories),
-  }), [monthly, multiApp, categories]);
+    monthly: buildMonthlyChart(monthly),
+    downtime: buildDowntimeChart(filtered),
+    productVol: buildProductVolChart(filtered),
+    causes: buildCausesChart(filtered, categories),
+  }), [monthly, filtered, categories]);
 
   return (
     <div>
-      {/* ── Single-Application KPIs ── */}
+      {/* ── KPIs ── */}
       <div className="grid grid-cols-4 gap-4 mb-6">
         <KpiCard accent="accent">
           <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-3 bg-[rgba(214,106,6,0.10)] dark:bg-[rgba(214,106,6,0.18)]">
@@ -264,7 +229,7 @@ export function OverviewView() {
           <div className={CARD_HEAD}>
             <div>
               <div className="text-sm font-bold text-foreground">Time to Mitigate by Product</div>
-              <div className="text-xs mt-0.5 text-muted-foreground">Total hours from impact start to mitigation, per product</div>
+              <div className="text-xs mt-0.5 text-muted-foreground">Total hours from impact start to mitigation, per product (a multi-app incident counts toward each product)</div>
             </div>
             <span className={CARD_BADGE}>Mitigate</span>
           </div>
@@ -278,7 +243,7 @@ export function OverviewView() {
           <div className={CARD_HEAD}>
             <div>
               <div className="text-sm font-bold text-foreground">Incidents by Product</div>
-              <div className="text-xs mt-0.5 text-muted-foreground">Volume concentration by product area</div>
+              <div className="text-xs mt-0.5 text-muted-foreground">Volume by product (a multi-app incident counts toward each product)</div>
             </div>
             <span className={CARD_BADGE}>Volume</span>
           </div>
@@ -296,128 +261,14 @@ export function OverviewView() {
         </div>
       </div>
 
-      <BreakdownTable incidents={singleApp} />
+      <BreakdownTable incidents={filtered} />
 
       <IncidentLog
-        incidents={singleApp}
+        incidents={filtered}
         title="Incident Log"
         subtitle="All incidents matching current filters"
-        productHeader="Product"
       />
 
-      {/* ── Multi-Application ── */}
-      {multiApp.length > 0 && (
-        <>
-          <MultiAppDivider />
-
-          <div className="grid grid-cols-4 gap-4 mb-6">
-            <KpiCard accent="accent">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-3 bg-[rgba(214,106,6,0.10)] dark:bg-[rgba(214,106,6,0.18)]">
-                <svg className="w-4 h-4 text-[#d66a06]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                </svg>
-              </div>
-              <div className="text-xs font-bold uppercase tracking-wide mb-1 text-muted-foreground">Total Incidents</div>
-              <div className="text-4xl font-bold tabular-nums leading-none text-foreground">{maTotal}</div>
-              <div className="flex justify-between mt-2 text-xs text-muted-foreground">
-                <span>Multi-app</span>
-                <span className="font-bold text-[#dc2626]">{maP1Count} P1s</span>
-              </div>
-            </KpiCard>
-            <KpiCard accent="blue">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-3 bg-[rgba(59,130,246,0.12)] dark:bg-[rgba(59,130,246,0.18)]">
-                <svg className="w-4 h-4 text-[#3b82f6]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
-                </svg>
-              </div>
-              <div className="text-xs font-bold uppercase tracking-wide mb-1 text-muted-foreground">Total Hours to Mitigate</div>
-              <div className="text-4xl font-bold tabular-nums leading-none text-foreground">{maTotalHrs.toFixed(0)}</div>
-              <div className="mt-2 text-xs text-muted-foreground">Cumulative duration</div>
-            </KpiCard>
-            <KpiCard accent="green">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-3 bg-[rgba(22,163,74,0.12)] dark:bg-[rgba(22,163,74,0.18)]">
-                <svg className="w-4 h-4 text-[#16a34a]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
-                </svg>
-              </div>
-              <div className="text-xs font-bold uppercase tracking-wide mb-1 text-muted-foreground">Alert Coverage</div>
-              <div className="text-4xl font-bold tabular-nums leading-none text-foreground">{maAlertPct}%</div>
-              <div className="flex justify-between mt-2 text-xs text-muted-foreground">
-                <span>Alerts triggered</span>
-                <span className={`font-bold ${maAlertPct >= 70 ? 'text-[#16a34a]' : 'text-[#d97706]'}`}>
-                  {maAlertPct >= 70 ? 'Good' : 'Needs work'}
-                </span>
-              </div>
-            </KpiCard>
-            <KpiCard accent="warn">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-3 bg-[rgba(217,119,6,0.12)] dark:bg-[rgba(217,119,6,0.18)]">
-                <svg className="w-4 h-4 text-[#d97706]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                  <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
-                </svg>
-              </div>
-              <div className="text-xs font-bold uppercase tracking-wide mb-1 text-muted-foreground">Internal (DAS)</div>
-              <div className="text-4xl font-bold tabular-nums leading-none text-foreground">{maDasCausedPct}%</div>
-              <div className="mt-2 text-xs text-muted-foreground">DAS-caused incidents</div>
-            </KpiCard>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 mb-4">
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Incidents by Month</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Multi-app, last 12 months, whatever range is selected</div>
-                </div>
-                <span className={CARD_BADGE}>Last 12 months</span>
-              </div>
-              <PlotlyChart data={maCharts.monthly.data} layout={maCharts.monthly.layout} className="h-70" />
-            </div>
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Time to Mitigate by Product Pairing</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Total hours from impact start to mitigation, per pairing</div>
-                </div>
-                <span className={CARD_BADGE}>Mitigate</span>
-              </div>
-              <PlotlyChart data={maCharts.downtime.data} layout={maCharts.downtime.layout} className="h-70" />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 mb-4">
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Incidents by Product Pairing</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Volume by product combination</div>
-                </div>
-                <span className={CARD_BADGE}>Volume</span>
-              </div>
-              <PlotlyChart data={maCharts.productVol.data} layout={maCharts.productVol.layout} className="h-80" />
-            </div>
-            <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
-              <div className={CARD_HEAD}>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Root Cause Categories</div>
-                  <div className="text-xs mt-0.5 text-muted-foreground">Share of multi-app incidents per root-cause category</div>
-                </div>
-                <span className={CARD_BADGE}>Root Cause</span>
-              </div>
-              <PlotlyChart data={maCharts.causes.data} layout={maCharts.causes.layout} className="h-80" />
-            </div>
-          </div>
-
-          <BreakdownTable incidents={multiApp} />
-
-          <IncidentLog
-            incidents={multiApp}
-            title="Multi-App Incident Log"
-            subtitle="All multi-application incidents matching current filters"
-            productHeader="Products Affected"
-          />
-        </>
-      )}
     </div>
   );
 }

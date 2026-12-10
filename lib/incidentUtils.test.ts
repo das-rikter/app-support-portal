@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { downtimeMinutes, incidentDateLabel, incidentMonth, incidentYear, outageMinutes } from "./incidentUtils";
+import {
+  affectsProduct, downtimeMinutes, getProducts, incidentDateLabel, incidentMonth, incidentProducts,
+  incidentYear, isMultiApp, outageMinutes, sumByProduct,
+} from "./incidentUtils";
+import type { Incident } from "@/types/incident";
 
 // Grouping uses the REPORTING time zone (America/Phoenix), whatever the
 // machine's zone is. Run as if in Tokyo to prove it.
@@ -31,5 +35,35 @@ describe("downtime / outage minutes (chart totals)", () => {
   });
   it("0 (not negative) when out of order, so totals never shrink", () => {
     expect(outageMinutes({ ...base, resolvedAt: "2026-03-10T15:00:00.000Z" })).toBe(0);
+  });
+});
+
+describe("multi-app incidents (products separated by commas)", () => {
+  const multi = { product: "CDXP, SMRM , Power Text" } as Incident;
+  const single = { product: "CDXP" } as Incident;
+
+  it("splits, trims and de-duplicates the product list", () => {
+    expect(incidentProducts(multi.product)).toEqual(["CDXP", "SMRM", "Power Text"]);
+    expect(incidentProducts("CDXP, CDXP, ")).toEqual(["CDXP"]);
+    expect(incidentProducts("")).toEqual([]);
+  });
+
+  it("only a comma separates products ('&' is part of a name)", () => {
+    expect(isMultiApp(multi.product)).toBe(true);
+    expect(isMultiApp("Consumer Data & Experience Platform")).toBe(false);
+  });
+
+  it("matches the product filter for each affected product", () => {
+    expect(affectsProduct(multi, "SMRM")).toBe(true);
+    expect(affectsProduct(multi, "SM")).toBe(false); // whole names only
+  });
+
+  it("counts a multi-app incident toward each product, once per product", () => {
+    expect(sumByProduct([multi, single])).toEqual({ CDXP: 2, SMRM: 1, "Power Text": 1 });
+    expect(sumByProduct([multi], () => 1.5)).toEqual({ CDXP: 1.5, SMRM: 1.5, "Power Text": 1.5 });
+  });
+
+  it("lists individual products for the filter dropdown", () => {
+    expect(getProducts([multi, single])).toEqual(["CDXP", "Power Text", "SMRM"]);
   });
 });

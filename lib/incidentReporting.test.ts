@@ -63,6 +63,16 @@ describe("groupIncidents", () => {
   });
 });
 
+describe("groupIncidents by product", () => {
+  it("a multi-app incident appears in each product's row", () => {
+    const rows = groupIncidents([
+      inc("2026-03-01T12:00:00.000Z", { product: "CDXP, SMRM" }),
+      inc("2026-03-02T12:00:00.000Z", { product: "CDXP" }),
+    ], "product");
+    expect(rows.map((r) => [r.group, r.count])).toEqual([["CDXP", 2], ["SMRM", 1]]);
+  });
+});
+
 describe("monthlyBreakdown", () => {
   const range = getRange("custom", new Date(), { start: "2026-01-01", end: "2026-03-31" });
   const list = [

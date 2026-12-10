@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import type { Incident, IncidentView } from '@/types/incident';
 import { isInRange, type DateRange } from '@/lib/dateRanges';
+import { affectsProduct } from '@/lib/incidentUtils';
 
 // Filters for the Incident Tracking page. The date range and the no-impact
 // toggle come from the URL (see hooks/useIncidentRange.ts, wired up in the
@@ -38,7 +39,7 @@ const DEFAULT_FILTERS: IncidentFilters = {
 
 function matchesNonDateFilters(d: Incident, f: IncidentFilters): boolean {
   if (!f.includeNoImpact && d.impactLevel === 'none') return false;
-  if (f.product && d.product !== f.product) return false;
+  if (f.product && !affectsProduct(d, f.product)) return false; // multi-app incidents match each of their products
   if (f.severity && d.severity !== f.severity) return false;
   if (f.ownership === 'Internal' && !d.dasCaused) return false;
   if (f.ownership === 'External' && d.dasCaused) return false;

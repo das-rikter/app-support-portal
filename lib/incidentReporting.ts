@@ -4,6 +4,7 @@
 import { monthKey, monthsInRange, type DateRange } from "@/lib/dateRanges";
 import { audienceLabel, detectionMethodLabel, impactLevelLabel } from "@/lib/incidentClassification";
 import { getIncidentDurations, summarize, type MetricSummary } from "@/lib/incidentMetrics";
+import { incidentProducts } from "@/lib/incidentUtils";
 import { rootCauseLabel, type RootCauseCategoryOption } from "@/lib/rootCauseCategories";
 import type { Incident } from "@/types/incident";
 
@@ -26,13 +27,15 @@ export type GroupDimension =
   | "severity";
 
 /**
- * Each dimension: its label and how to turn an incident into a group label.
+ * Each dimension: its label and how to turn an incident into its group label(s).
  * Root-cause category labels come from the database, so the list is passed in.
+ * Product returns several labels for a multi-app incident: it then counts in
+ * each product's row, so the rows can add up to more than the incident count.
  */
 export const GROUP_DIMENSIONS: {
   value: GroupDimension;
   label: string;
-  groupOf: (inc: Incident, categories: RootCauseCategoryOption[]) => string;
+  groupOf: (inc: Incident, categories: RootCauseCategoryOption[]) => string | string[];
 }[] = [
   { value: "audience", label: "Audience", groupOf: (i) => audienceLabel(i.audience) },
   { value: "impactLevel", label: "Impact level", groupOf: (i) => impactLevelLabel(i.impactLevel) },
@@ -41,7 +44,7 @@ export const GROUP_DIMENSIONS: {
   { value: "detectionMethod", label: "Detection method", groupOf: (i) => detectionMethodLabel(i.detectionMethod) },
   { value: "dasCaused", label: "Internally caused", groupOf: (i) => (i.dasCaused ? "Internally caused" : "Not internally caused") },
   { value: "recurring", label: "Recurring", groupOf: (i) => (i.recurring ? "Recurring" : "Not recurring") },
-  { value: "product", label: "Product", groupOf: (i) => i.product || "(none)" },
+  { value: "product", label: "Product", groupOf: (i) => (incidentProducts(i.product).length ? incidentProducts(i.product) : "(none)") },
   { value: "severity", label: "Severity", groupOf: (i) => i.severity },
 ];
 
@@ -62,8 +65,10 @@ export function groupIncidents(
   if (!def) return [];
   const groups = new Map<string, Incident[]>();
   for (const inc of incidents) {
-    const key = def.groupOf(inc, categories);
-    groups.set(key, [...(groups.get(key) ?? []), inc]);
+    const keys = def.groupOf(inc, categories);
+    for (const key of Array.isArray(keys) ? keys : [keys]) {
+      groups.set(key, [...(groups.get(key) ?? []), inc]);
+    }
   }
   return [...groups.entries()]
     .map(([group, list]) => {

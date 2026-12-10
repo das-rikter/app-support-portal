@@ -139,6 +139,8 @@ Six lifecycle timestamps, stored as `timestamptz` (UTC). The form takes them in 
 | `related_incident_id` | Optional link to that earlier incident (it must have started earlier). Only allowed when `recurring` is checked |
 | `postmortem_url` | https only |
 
+An incident that affected several applications is recorded **once**, with the products separated by commas in the Product field ("CDXP, SMRM"). It counts once in totals and metrics, and toward each affected product in per-product charts and filters, so per-product numbers can add up to more than the total.
+
 "Alerted" is not stored: an incident counts as alerted when its detection method is Datadog, Better Stack or internal tooling.
 
 **Root-cause categories** are stored in the `root_cause_categories` table, which starts with the 7 below. Admins can add one from the incident form (**+ Add category…** in the Root Cause Category list). To rename, reorder or hide one, use `npm run db:studio`: change `label`, `sort_order` or set `active` to false. Never delete a category (incidents may use it), and keep `unknown` active, since it is the default. The category is the cause the team could act on: if a vendor event led us to change settings and that change caused the incident, the category is `change` and `vendor` records the vendor.

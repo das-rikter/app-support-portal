@@ -2,7 +2,7 @@
 
 import { IncidentModal } from "@/components/incident/IncidentModal";
 import { useAcknowledgeIncident, useDeleteIncident, useEngageIncident, useIncidents } from "@/hooks/useIncidents";
-import { formatMinutes, getProducts, getYears, downtimeMinutes, outageMinutes, incidentTime, incidentYear } from "@/lib/incidentUtils";
+import { affectsProduct, formatMinutes, getProducts, getYears, downtimeMinutes, outageMinutes, incidentTime, incidentYear } from "@/lib/incidentUtils";
 import { getTimestampOrderWarnings } from "@/lib/incidentMetrics";
 import type { Incident } from "@/types/incident";
 import {
@@ -123,7 +123,7 @@ export const IncidentManagementTable = () => {
     const q = search.toLowerCase();
     return incidents.filter((d) => {
       if (filterYear && incidentYear(d) !== filterYear) return false;
-      if (filterProduct && d.product !== filterProduct) return false;
+      if (filterProduct && !affectsProduct(d, filterProduct)) return false;
       if (filterSeverity && d.severity !== filterSeverity) return false;
       if (filterOwnership === "Internal" && !d.dasCaused) return false;
       if (filterOwnership === "External" && d.dasCaused) return false;

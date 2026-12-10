@@ -544,8 +544,10 @@ export const IncidentModal = ({ open, onClose, editing }: Props) => {
           </div>
           <div className={fieldCls}>
             <label className={labelCls}>Product *</label>
-            <input className={fe.product ? inputErrCls : inputCls} value={form.product} onChange={(e) => set("product", e.target.value)} />
-            {fe.product && <span className={errMsgCls}>{fe.product}</span>}
+            <input className={fe.product ? inputErrCls : inputCls} value={form.product} onChange={(e) => set("product", e.target.value)}
+              placeholder="e.g. CDXP" />
+            {fe.product ? <span className={errMsgCls}>{fe.product}</span>
+              : <span className="text-[11px] text-muted-foreground">Several products? Separate them with commas: CDXP, SMRM</span>}
           </div>
           <div className={fieldCls}>
             <label className={labelCls}>Severity *</label>

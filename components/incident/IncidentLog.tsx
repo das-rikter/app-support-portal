@@ -1,14 +1,14 @@
 "use client";
 
-// Incident Log table on the Overview (used for single-app and multi-app
-// incidents). Its own search, Caused and Alert filters and sort apply on top of
+// Incident Log table on the Overview. Multi-app incidents are one row with a
+// "Multi-app" tag. Its own search, Caused and Alert filters and sort apply on top of
 // the page filters. "Most affected" counts the rows currently shown per
-// product, so filtering to e.g. internal + not alerted shows which
-// applications have that problem most.
+// product (a multi-app incident counts toward each product), so filtering to
+// e.g. internal + not alerted shows which applications have that problem most.
 
 import { useMemo, useState } from 'react';
 import { detectionMethodLabel } from '@/lib/incidentClassification';
-import { downtimeMinutes, formatMinutes, incidentDateLabel, incidentTime, outageMinutes } from '@/lib/incidentUtils';
+import { downtimeMinutes, formatMinutes, incidentDateLabel, incidentTime, isMultiApp, outageMinutes, sumByProduct } from '@/lib/incidentUtils';
 import type { Incident } from '@/types/incident';
 
 type SortCol = 'date' | 'product' | 'severity' | 'mitigate';
@@ -52,18 +52,15 @@ function sortRows(rows: Incident[], col: SortCol, dir: 'asc' | 'desc') {
   });
 }
 
-/** Rows per product, most first (ties alphabetical). */
+/** Rows per product, most first (ties alphabetical). Multi-app rows count toward each product. */
 function countByProduct(rows: Incident[]): [string, number][] {
-  const counts = new Map<string, number>();
-  for (const d of rows) counts.set(d.product, (counts.get(d.product) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return Object.entries(sumByProduct(rows)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
-export function IncidentLog({ incidents, title, subtitle, productHeader }: {
+export function IncidentLog({ incidents, title, subtitle }: {
   incidents: Incident[];
   title: string;
   subtitle: string;
-  productHeader: string; // "Product" or "Products Affected"
 }) {
   const [search, setSearch] = useState('');
   const [caused, setCaused] = useState<Caused>('');
@@ -155,7 +152,7 @@ export function IncidentLog({ incidents, title, subtitle, productHeader }: {
       <div className="max-h-120 overflow-auto">
         <table className="w-full border-collapse">
           <thead><tr>
-            {['Date', productHeader, 'Function', 'Sev', 'Incident Title', 'Time to Resolve', 'Time to Mitigate', 'Root Cause', 'Ownership', 'Alert', 'Detected Via'].map((h) => (
+            {['Date', 'Product', 'Function', 'Sev', 'Incident Title', 'Time to Resolve', 'Time to Mitigate', 'Root Cause', 'Ownership', 'Alert', 'Detected Via'].map((h) => (
               <th key={h} className={TH}>{h}</th>
             ))}
           </tr></thead>
@@ -163,7 +160,14 @@ export function IncidentLog({ incidents, title, subtitle, productHeader }: {
             {rows.map((d, i) => (
               <tr key={d.id ?? i} className="hover:bg-secondary/50">
                 <td className={TD + ' tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap'}>{incidentDateLabel(d)}</td>
-                <td className={TD + ' font-bold text-[13px]'}>{d.product}</td>
+                <td className={TD + ' font-bold text-[13px]'}>
+                  {d.product}
+                  {isMultiApp(d.product) && (
+                    <span className="ml-1.5 inline-flex px-[7px] py-[2px] rounded-full text-[10px] font-bold uppercase tracking-wide align-middle bg-secondary text-muted-foreground border border-border whitespace-nowrap">
+                      Multi-app
+                    </span>
+                  )}
+                </td>
                 <td className={TD + ' text-muted-foreground text-xs'}>{d.function}</td>
                 <td className={TD}><span className={SEV_CLASS[d.severity]}>{d.severity}</span></td>
                 <td className={TD + ' text-[13px] max-w-55'}>{d.title}</td>

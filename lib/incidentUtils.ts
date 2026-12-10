@@ -2,8 +2,41 @@ import { durationMs } from '@/lib/incidentMetrics';
 import { zonedParts } from '@/lib/reportingTimezone';
 import type { Incident } from '@/types/incident';
 
+// ---------------------------------------------------------------------------
+// Products. One incident can affect several applications; they are stored in
+// the one `product` text field, separated by commas: "CDXP, SMRM, Power Text".
+// A multi-app incident is ONE incident (one cause, one timeline), so it counts
+// once in totals and MTTX metrics, but toward EACH affected product in
+// per-product charts and filters. Product names must not contain commas.
+// ---------------------------------------------------------------------------
+
+/** The products an incident affected, trimmed, blanks and repeats dropped. */
+export function incidentProducts(product: string): string[] {
+  return [...new Set(product.split(',').map((p) => p.trim()).filter(Boolean))];
+}
+
+/** True when the incident affected more than one product. */
 export function isMultiApp(product: string): boolean {
-  return product.includes('&') || product.includes(',');
+  return incidentProducts(product).length > 1;
+}
+
+/** True when `product` is one of the products the incident affected. */
+export function affectsProduct(inc: Pick<Incident, 'product'>, product: string): boolean {
+  return incidentProducts(inc.product).includes(product);
+}
+
+/**
+ * Adds `value(incident)` (default 1, i.e. a count) to every product the
+ * incident affected. A multi-app incident counts in full toward each of its
+ * products, so per-product totals can add up to more than the overall total.
+ */
+export function sumByProduct(data: Incident[], value: (d: Incident) => number = () => 1): Record<string, number> {
+  const totals: Record<string, number> = {};
+  for (const d of data) {
+    const v = value(d);
+    for (const p of incidentProducts(d.product)) totals[p] = (totals[p] || 0) + v;
+  }
+  return totals;
 }
 
 export function formatMinutes(minutes: number): string {
@@ -18,8 +51,9 @@ export const MONTH_ORDER: string[] = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
+/** Every individual product across the incidents (multi-app entries split), sorted. */
 export function getProducts(data: Incident[]): string[] {
-  return [...new Set(data.map((d) => d.product))].sort();
+  return [...new Set(data.flatMap((d) => incidentProducts(d.product)))].sort();
 }
 
 // ---------------------------------------------------------------------------
