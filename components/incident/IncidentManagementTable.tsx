@@ -2,9 +2,9 @@
 
 import { IncidentModal } from "@/components/incident/IncidentModal";
 import { useAcknowledgeIncident, useDeleteIncident, useEngageIncident, useIncidents } from "@/hooks/useIncidents";
-import { affectsProduct, formatMinutes, getProducts, getYears, downtimeMinutes, outageMinutes, incidentTime, incidentYear } from "@/lib/incidentUtils";
-import { getTimestampOrderWarnings } from "@/lib/incidentMetrics";
-import type { Incident } from "@/types/incident";
+import { affectsProduct, getProducts, getYears, incidentTime, incidentYear } from "@/lib/incidentUtils";
+import { getOutOfOrderFields, getTimestampOrderWarnings, type IncidentTimestamps } from "@/lib/incidentMetrics";
+import type { Incident, TimestampSource } from "@/types/incident";
 import {
   BellRing,
   Check,
@@ -37,7 +37,32 @@ const SEV_CLASS: Record<string, string> = {
 
 const selectCls = "border border-border rounded-lg px-2.5 py-1.5 text-xs cursor-pointer focus:outline-none bg-background text-foreground focus:border-[#d66a06]" as const;
 
-type SortCol = "date" | "product" | "severity" | "outage" | "downtime" | "title";
+type SortCol = "date" | "product" | "severity" | "title";
+
+// The six lifecycle timestamps as entered, so Admins can check data entry at a glance.
+const TIME_COLUMNS: {
+  field: keyof IncidentTimestamps;
+  source: "impactStartSource" | "detectedSource" | "acknowledgedSource" | "engagedSource" | "mitigatedSource" | "resolvedSource";
+  label: string;
+}[] = [
+  { field: "impactStart", source: "impactStartSource", label: "Impact Start" },
+  { field: "detectedAt", source: "detectedSource", label: "Detected" },
+  { field: "acknowledgedAt", source: "acknowledgedSource", label: "Acknowledged" },
+  { field: "engagedAt", source: "engagedSource", label: "Engaged" },
+  { field: "mitigatedAt", source: "mitigatedSource", label: "Mitigated" },
+  { field: "resolvedAt", source: "resolvedSource", label: "Resolved" },
+];
+
+// Only non-manual sources get a tag; manual is the normal case.
+const SOURCE_TAG: Partial<Record<TimestampSource, string>> = {
+  estimated: "Estimated",
+  betterstack: "Better Stack",
+  datadog: "Datadog",
+};
+
+// Browser local time, like the edit form, e.g. "12/10/26, 2:05 PM".
+const formatTimestamp = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { month: "numeric", day: "numeric", year: "2-digit", hour: "numeric", minute: "2-digit" });
 
 const PAGE_SIZES = [10, 20, 50, 100] as const;
 
@@ -145,15 +170,9 @@ export const IncidentManagementTable = () => {
       if (sortCol === "date") { va = incidentTime(a); vb = incidentTime(b); }
       else if (sortCol === "product") { va = a.product; vb = b.product; }
       else if (sortCol === "title") { va = a.title; vb = b.title; }
-      else if (sortCol === "severity") {
+      else {
         va = ["P1", "P2", "P3", "P4"].indexOf(a.severity);
         vb = ["P1", "P2", "P3", "P4"].indexOf(b.severity);
-      } else if (sortCol === "outage") {
-        va = outageMinutes(a) / 60;
-        vb = outageMinutes(b) / 60;
-      } else {
-        va = downtimeMinutes(a) / 60;
-        vb = downtimeMinutes(b) / 60;
       }
       if (va < vb) return sortDir === "asc" ? -1 : 1;
       if (va > vb) return sortDir === "asc" ? 1 : -1;
@@ -281,8 +300,7 @@ export const IncidentManagementTable = () => {
                 <th className={TH}>Function</th>
                 <SortTH col="severity" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Severity</SortTH>
                 <SortTH col="title" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Incident</SortTH>
-                <SortTH col="outage" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Time to Resolve (HH:MM)</SortTH>
-                <SortTH col="downtime" activeCol={sortCol} dir={sortDir} onSort={handleSort}>Time to Mitigate (HH:MM)</SortTH>
+                {TIME_COLUMNS.map((c) => <th key={c.field} className={TH}>{c.label}</th>)}
                 <th className={TH}>Cause</th>
                 <th className={TH}>DAS Caused</th>
                 <th className={TH}>Alert</th>
@@ -293,7 +311,7 @@ export const IncidentManagementTable = () => {
             <tbody>
               {pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="px-5 py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={10 + TIME_COLUMNS.length}className="px-5 py-12 text-center text-sm text-muted-foreground">
                     No incidents match your filters.
                   </td>
                 </tr>
@@ -334,8 +352,26 @@ export const IncidentManagementTable = () => {
                       })()}
                       {d.title}
                     </td>
-                    <td className={TD + " tabular-nums text-xs font-medium whitespace-nowrap"}>{formatMinutes(outageMinutes(d))}</td>
-                    <td className={TD + " tabular-nums text-xs font-medium whitespace-nowrap"}>{formatMinutes(downtimeMinutes(d))}</td>
+                    {(() => {
+                      const outOfOrder = getOutOfOrderFields(d);
+                      return TIME_COLUMNS.map((c) => {
+                        const iso = d[c.field];
+                        const tag = SOURCE_TAG[d[c.source]];
+                        // Amber = this time is before the step it should follow.
+                        const bad = outOfOrder.has(c.field);
+                        return (
+                          <td key={c.field}
+                            className={TD + " tabular-nums text-xs whitespace-nowrap" +
+                              (bad ? " text-[#d97706] font-semibold" : iso ? " font-medium" : " text-muted-foreground")}
+                            title={bad ? "Out of order: earlier than the step it should follow. Click Edit to fix." : undefined}>
+                            {iso ? formatTimestamp(iso) : "—"}
+                            {iso && tag && (
+                              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{tag}</div>
+                            )}
+                          </td>
+                        );
+                      });
+                    })()}
                     <td className={TD + " text-muted-foreground text-xs max-w-36"}>{d.cause || "-"}</td>
                     <td className={TD}>{d.dasCaused && <Check size={24} className="text-primary-clementine-900 mx-auto" />}</td>
                     <td className={TD}>{d.alerted && <Check size={24} className="text-primary-clementine-900 mx-auto" />}</td>

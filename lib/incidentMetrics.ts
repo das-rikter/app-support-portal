@@ -72,6 +72,17 @@ export function getTimestampOrderWarnings(t: IncidentTimestamps): string[] {
   return warnings;
 }
 
+// The timestamps that come before the step they should follow (the "later" side
+// of each failed order check), so a table can highlight the cell to fix.
+export function getOutOfOrderFields(t: IncidentTimestamps): Set<keyof IncidentTimestamps> {
+  const fields = new Set<keyof IncidentTimestamps>();
+  for (const check of ORDER_CHECKS) {
+    const diff = durationMs(t[check.earlier], t[check.later]);
+    if (diff !== null && diff < 0) fields.add(check.later);
+  }
+  return fields;
+}
+
 // Human-readable duration like "4m", "1h 5m", "2d 3h 10m". Negative values get a
 // leading minus so they stand out. null shows an em dash.
 export function formatDurationMs(ms: number | null): string {

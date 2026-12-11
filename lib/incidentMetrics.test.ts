@@ -3,6 +3,7 @@ import {
   durationMs,
   formatDurationMs,
   getIncidentDurations,
+  getOutOfOrderFields,
   getTimestampOrderWarnings,
   mean,
   median,
@@ -102,6 +103,26 @@ describe("getTimestampOrderWarnings", () => {
   });
   it("equal timestamps are fine", () => {
     expect(getTimestampOrderWarnings({ ...ok, detectedAt: ok.impactStart })).toEqual([]);
+  });
+});
+
+describe("getOutOfOrderFields", () => {
+  const ok: IncidentTimestamps = {
+    impactStart: "2026-03-10T16:00:00.000Z",
+    detectedAt: "2026-03-10T16:04:00.000Z",
+    acknowledgedAt: "2026-03-10T16:10:00.000Z",
+    engagedAt: "2026-03-10T16:20:00.000Z",
+    mitigatedAt: "2026-03-10T16:45:00.000Z",
+    resolvedAt: "2026-03-10T20:00:00.000Z",
+  };
+  it("empty for a well-ordered incident", () => expect([...getOutOfOrderFields(ok)]).toEqual([]));
+  it("empty for an open incident (nulls skip the checks)", () => {
+    expect([...getOutOfOrderFields({ ...ok, detectedAt: null, acknowledgedAt: null, engagedAt: null, mitigatedAt: null, resolvedAt: null })]).toEqual([]);
+  });
+  it("flags the later field of each failed check", () => {
+    // Resolved 16:30 is before mitigated 16:45; detected 15:50 is before impact start 16:00.
+    const fields = getOutOfOrderFields({ ...ok, detectedAt: "2026-03-10T15:50:00.000Z", resolvedAt: "2026-03-10T16:30:00.000Z" });
+    expect([...fields].sort()).toEqual(["detectedAt", "resolvedAt"]);
   });
 });
 
