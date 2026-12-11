@@ -8,7 +8,8 @@
 
 import { useMemo, useState } from 'react';
 import { detectionMethodLabel } from '@/lib/incidentClassification';
-import { downtimeMinutes, formatMinutes, incidentDateLabel, incidentTime, isMultiApp, outageMinutes, sumByProduct } from '@/lib/incidentUtils';
+import { formatDurationMs, getIncidentDurations, type IncidentDurations } from '@/lib/incidentMetrics';
+import { incidentDateLabel, incidentTime, isMultiApp, sumByProduct } from '@/lib/incidentUtils';
 import type { Incident } from '@/types/incident';
 
 type SortCol = 'date' | 'product' | 'severity' | 'mitigate';
@@ -37,15 +38,27 @@ const TD = 'px-[14px] py-3 border-b border-border text-[13px] align-middle';
 const controlCls = 'border border-border rounded-lg px-2 py-1.5 text-xs cursor-pointer focus:outline-none bg-secondary text-foreground';
 const labelCls = 'flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground';
 
+// Per-incident durations shown in the log, in lifecycle order. Each cell is
+// "—" when either of its timestamps is missing (not reached yet, or never recorded).
+const DURATION_COLUMNS: { key: keyof IncidentDurations; label: string; title: string }[] = [
+  { key: 'mttd', label: 'MTTD', title: 'Time to detect: detected − impact start' },
+  { key: 'mtta', label: 'MTTA', title: 'Time to acknowledge: acknowledged − detected' },
+  { key: 'timeToEngage', label: 'To Engage', title: 'Time to engage: engaged − acknowledged' },
+  { key: 'timeToMitigate', label: 'To Mitigate', title: 'Time to mitigate: mitigated − impact start' },
+  { key: 'timeToResolve', label: 'To Resolve', title: 'Time to resolve: resolved − impact start' },
+];
+
 function sortRows(rows: Incident[], col: SortCol, dir: 'asc' | 'desc') {
-  const value = (d: Incident): number | string =>
+  const value = (d: Incident): number | string | null =>
     col === 'date' ? incidentTime(d)
     : col === 'product' ? d.product
     : col === 'severity' ? SEVERITIES.indexOf(d.severity)
-    : downtimeMinutes(d);
+    : getIncidentDurations(d).timeToMitigate;
   return [...rows].sort((a, b) => {
     const va = value(a);
     const vb = value(b);
+    // Incidents with no value (not mitigated yet) always go last, whatever the direction.
+    if (va === null || vb === null) return va === vb ? 0 : va === null ? 1 : -1;
     if (va < vb) return dir === 'asc' ? -1 : 1;
     if (va > vb) return dir === 'asc' ? 1 : -1;
     return 0;
@@ -152,12 +165,20 @@ export function IncidentLog({ incidents, title, subtitle }: {
       <div className="max-h-120 overflow-auto">
         <table className="w-full border-collapse">
           <thead><tr>
-            {['Date', 'Product', 'Function', 'Sev', 'Incident Title', 'Time to Resolve', 'Time to Mitigate', 'Root Cause', 'Ownership', 'Alert', 'Detected Via'].map((h) => (
+            {['Date', 'Product', 'Function', 'Sev', 'Incident Title'].map((h) => (
+              <th key={h} className={TH}>{h}</th>
+            ))}
+            {DURATION_COLUMNS.map((c) => (
+              <th key={c.key} className={TH} title={c.title}>{c.label}</th>
+            ))}
+            {['Root Cause', 'Ownership', 'Alert', 'Detected Via'].map((h) => (
               <th key={h} className={TH}>{h}</th>
             ))}
           </tr></thead>
           <tbody>
-            {rows.map((d, i) => (
+            {rows.map((d, i) => {
+              const durations = getIncidentDurations(d);
+              return (
               <tr key={d.id ?? i} className="hover:bg-secondary/50">
                 <td className={TD + ' tabular-nums text-xs font-medium text-muted-foreground whitespace-nowrap'}>{incidentDateLabel(d)}</td>
                 <td className={TD + ' font-bold text-[13px]'}>
@@ -171,14 +192,26 @@ export function IncidentLog({ incidents, title, subtitle }: {
                 <td className={TD + ' text-muted-foreground text-xs'}>{d.function}</td>
                 <td className={TD}><span className={SEV_CLASS[d.severity]}>{d.severity}</span></td>
                 <td className={TD + ' text-[13px] max-w-55'}>{d.title}</td>
-                <td className={TD + ' tabular-nums text-xs font-medium'}>{formatMinutes(outageMinutes(d))}</td>
-                <td className={TD + ' tabular-nums text-xs font-medium text-[#3b82f6]'}>{formatMinutes(downtimeMinutes(d))}</td>
+                {DURATION_COLUMNS.map((c) => {
+                  const ms = durations[c.key];
+                  // Negative = timestamps out of order: shown in amber so it gets fixed.
+                  const negative = ms !== null && ms < 0;
+                  return (
+                    <td key={c.key}
+                      className={TD + ' tabular-nums text-xs font-medium whitespace-nowrap' +
+                        (negative ? ' text-[#d97706] font-semibold' : ms === null ? ' text-muted-foreground' : '')}
+                      title={negative ? 'Timestamps out of order' : undefined}>
+                      {formatDurationMs(ms)}
+                    </td>
+                  );
+                })}
                 <td className={TD + ' text-muted-foreground text-xs'}>{d.cause || '-'}</td>
                 <td className={TD}><span className={d.dasCaused ? CHIP.internal : CHIP.external}>{d.dasCaused ? 'Internal' : 'External'}</span></td>
                 <td className={TD}><span className={d.alerted ? CHIP.yes : CHIP.no}>{d.alerted ? 'Yes' : 'No'}</span></td>
                 <td className={TD + ' text-muted-foreground text-xs'}>{detectionMethodLabel(d.detectionMethod)}</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
