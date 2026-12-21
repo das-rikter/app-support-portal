@@ -43,6 +43,8 @@ export function rowToIncident(row: IncidentRow): Incident {
     recurring: row.recurring,
     relatedIncidentId: row.relatedIncidentId,
     postmortemUrl: row.postmortemUrl ?? "",
+    betterstackReportId: row.betterstackReportId,
+    needsTriage: row.needsTriage,
     alerted: isAlerted(row.detectionMethod), // derived, not stored
   };
 }
@@ -88,7 +90,10 @@ function toDate(iso: string | null): Date | null {
   return iso ? new Date(iso) : null;
 }
 
-export function formToInsert(form: IncidentForm): Omit<IncidentRow, "id" | "createdAt" | "updatedAt"> {
+// Used by the create and edit routes. betterstackReportId is left out so an edit
+// never unlinks the status report. needsTriage is always false here: saving the
+// form is how an Admin finishes triage.
+export function formToInsert(form: IncidentForm): Omit<IncidentRow, "id" | "createdAt" | "updatedAt" | "betterstackReportId"> {
   return {
     product: form.product,
     function: form.function,
@@ -120,5 +125,6 @@ export function formToInsert(form: IncidentForm): Omit<IncidentRow, "id" | "crea
     recurring: form.recurring,
     relatedIncidentId: form.relatedIncidentId,
     postmortemUrl: form.postmortemUrl,
+    needsTriage: false,
   };
 }

@@ -189,6 +189,8 @@ export const DbIncidentSchema = z.object({
   recurring: z.boolean(),
   relatedIncidentId: z.number().int().nullable(),
   postmortemUrl: z.string(),
+  betterstackReportId: z.string().nullable(),
+  needsTriage: z.boolean(),
   alerted: z.boolean(), // derived, not stored
 });
 

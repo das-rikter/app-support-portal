@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { incidents } from "@/db/schema";
+import { betterstackIgnoredReports, incidents } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { formToInsert, rowToIncident } from "@/lib/incidentDb";
 import logger from "@/lib/logger";
@@ -121,10 +121,17 @@ export async function DELETE(
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   }
 
-  const [row] = await db
-    .delete(incidents)
-    .where(eq(incidents.id, idNum))
-    .returning();
+  // One transaction: if the incident came from a Better Stack status report,
+  // remember the report so the next sync doesn't create it again.
+  const row = await db.transaction(async (tx) => {
+    const [deleted] = await tx.delete(incidents).where(eq(incidents.id, idNum)).returning();
+    if (deleted?.betterstackReportId) {
+      await tx.insert(betterstackIgnoredReports)
+        .values({ reportId: deleted.betterstackReportId, title: deleted.title })
+        .onConflictDoNothing();
+    }
+    return deleted;
+  });
 
   if (!row) {
     log.warn({ id: idNum }, "DELETE /api/incidents/[id] - not found");

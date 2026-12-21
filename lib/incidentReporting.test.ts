@@ -22,6 +22,7 @@ function inc(impactStart: string, over: Partial<Incident> = {}, mitigateH?: numb
     audience: "external", impactLevel: "outage", detectionMethod: "datadog", detectionDetail: "",
     cause: "", rootCauseCategory: "unknown", vendor: "", dasCaused: false, deployTriggered: null,
     recurring: false, relatedIncidentId: null, postmortemUrl: "", alerted: true,
+    betterstackReportId: null, needsTriage: false,
     ...over,
   };
 }

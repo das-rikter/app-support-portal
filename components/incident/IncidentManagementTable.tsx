@@ -1,7 +1,7 @@
 "use client";
 
 import { IncidentModal } from "@/components/incident/IncidentModal";
-import { useAcknowledgeIncident, useDeleteIncident, useEngageIncident, useIncidents } from "@/hooks/useIncidents";
+import { useAcknowledgeIncident, useDeleteIncident, useEngageIncident, useIncidents, useStatusReportSync } from "@/hooks/useIncidents";
 import { affectsProduct, getProducts, getYears, incidentTime, incidentYear } from "@/lib/incidentUtils";
 import { getOutOfOrderFields, getTimestampOrderWarnings, type IncidentTimestamps } from "@/lib/incidentMetrics";
 import type { Incident, TimestampSource } from "@/types/incident";
@@ -17,6 +17,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Repeat2,
   Trash2,
   TriangleAlert,
@@ -96,6 +97,8 @@ export const IncidentManagementTable = () => {
   const deleteIncident = useDeleteIncident();
   const acknowledge = useAcknowledgeIncident();
   const engage = useEngageIncident();
+  // Better Stack status reports -> incidents: runs on page open, every 5 minutes, and from the button.
+  const sync = useStatusReportSync();
 
   const [search, setSearch] = useState("");
   const [filterYear, setFilterYear] = useState("");
@@ -279,6 +282,25 @@ export const IncidentManagementTable = () => {
               {filtered.length} of {incidents.length} incidents
             </span>
           )}
+          <span className={"text-xs font-medium " + (sync.error ? "text-destructive" : "text-muted-foreground")}>
+            {sync.error
+              ? `Better Stack sync failed: ${sync.error.message}`
+              : sync.data
+                ? `Synced ${new Date(sync.data.syncedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · ` +
+                  (sync.data.created || sync.data.resolved
+                    ? [sync.data.created && `${sync.data.created} new`, sync.data.resolved && `${sync.data.resolved} resolved`].filter(Boolean).join(", ")
+                    : "nothing new")
+                : null}
+          </span>
+          <button
+            onClick={() => sync.refetch()}
+            disabled={sync.isFetching}
+            title="Create incidents from new Better Stack status reports and fill Resolved on closed ones"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-foreground hover:border-[#d66a06] hover:text-[#d66a06] transition-colors disabled:opacity-60"
+          >
+            <RefreshCw size={14} className={sync.isFetching ? "animate-spin" : ""} />
+            {sync.isFetching ? "Syncing…" : "Sync from Better Stack"}
+          </button>
           <button
             onClick={openAdd}
             className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#d66a06] text-white text-sm font-semibold hover:bg-[#b85505] transition-colors"
@@ -351,6 +373,14 @@ export const IncidentManagementTable = () => {
                         );
                       })()}
                       {d.title}
+                      {d.needsTriage && (
+                        <span
+                          title="Created from a Better Stack status report. Fill in detection method, cause and root-cause category (and check severity, product and impact start), then save to clear this."
+                          className="ml-1.5 inline-flex px-[7px] py-[2px] rounded-full text-[10px] font-bold uppercase tracking-wide align-middle whitespace-nowrap bg-[rgba(217,119,6,0.12)] text-[#d97706]"
+                        >
+                          Needs triage
+                        </span>
+                      )}
                     </td>
                     {(() => {
                       const outOfOrder = getOutOfOrderFields(d);

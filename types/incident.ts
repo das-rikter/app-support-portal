@@ -45,6 +45,10 @@ export interface Incident {
   relatedIncidentId: number | null;
   postmortemUrl: string;         // https URL or ""
 
+  // Better Stack sync (lib/betterstackSync.ts). Not part of the edit form.
+  betterstackReportId: string | null; // the status report this incident was created from
+  needsTriage: boolean;               // created by the sync; an Admin must complete it
+
   /** Derived, not stored: detected by a monitoring system (see isAlerted). */
   alerted: boolean;
 }

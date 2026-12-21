@@ -19,7 +19,7 @@ npm run db:seed      # Insert 7 fake [SAMPLE] incidents
 npm run db:import -- <file.csv> [--parity | --commit]  # Import the Excel incident log (dry run by default)
 ```
 
-Tests use Vitest 3 (pinned below 5, because Vitest 5 requires `@types/node` ≥ 22 and the project uses 20). Test files sit next to the code as `*.test.ts`. `vitest.config.ts` maps the `@/` alias. Tests cover pure logic only (`lib/incidentMetrics.ts`, `lib/incidentUtils.ts`, `lib/dateRanges.ts`, `lib/incidentReporting.ts`, `lib/rootCauseCategories.ts`, `lib/incidentImport.ts`); there are no component or API tests. Date tests set `process.env.TZ` to a non-Phoenix zone on purpose, to prove reporting math uses America/Phoenix.
+Tests use Vitest 3 (pinned below 5, because Vitest 5 requires `@types/node` ≥ 22 and the project uses 20). Test files sit next to the code as `*.test.ts`. `vitest.config.ts` maps the `@/` alias. Tests cover pure logic only (`lib/incidentMetrics.ts`, `lib/incidentUtils.ts`, `lib/dateRanges.ts`, `lib/incidentReporting.ts`, `lib/rootCauseCategories.ts`, `lib/incidentImport.ts`, `lib/betterstackStatusReports.ts`); there are no component or API tests. Date tests set `process.env.TZ` to a non-Phoenix zone on purpose, to prove reporting math uses America/Phoenix.
 
 ## Architecture
 
@@ -42,7 +42,7 @@ This is a Next.js App Router application using route groups:
 
 **Authentication** uses NextAuth v5 (beta) with Microsoft Entra ID. The `auth()` server function gates protected layouts. The JWT callback in `lib/auth.ts` upserts the user into the database on sign-in and assigns Admin/Viewer roles — users in `AUTH_ADMIN_EMAILS` (comma-separated env var) get the Admin role; all others get Viewer. Role is stored in the JWT token and `session.user.role`.
 
-**Database** uses PostgreSQL with Drizzle ORM. Schema is in `db/schema.ts` (incidents, root_cause_categories and users tables). Connection singleton is in `db/index.ts`. Config is in `drizzle.config.ts`. Seed script at `db/seed.ts` inserts 7 clearly fake `[SAMPLE]` incidents from `lib/incidentData.ts` (alert-detected, partner-reported, open, deploy-triggered, out-of-order, no-impact, and a recurrence linked to an earlier sample in a second pass). DB helper functions are in `lib/incidentDb.ts` (`rowToIncident` converts Drizzle `Date`s to ISO strings). The `users` table stores each user's role on first sign-in; after that the stored role wins over `AUTH_ADMIN_EMAILS`.
+**Database** uses PostgreSQL with Drizzle ORM. Schema is in `db/schema.ts` (incidents, root_cause_categories, betterstack_ignored_reports and users tables). Connection singleton is in `db/index.ts`. Config is in `drizzle.config.ts`. Seed script at `db/seed.ts` inserts 7 clearly fake `[SAMPLE]` incidents from `lib/incidentData.ts` (alert-detected, partner-reported, open, deploy-triggered, out-of-order, no-impact, and a recurrence linked to an earlier sample in a second pass). DB helper functions are in `lib/incidentDb.ts` (`rowToIncident` converts Drizzle `Date`s to ISO strings). The `users` table stores each user's role on first sign-in; after that the stored role wins over `AUTH_ADMIN_EMAILS`.
 
 **Data fetching** uses TanStack React Query. Custom hooks in `hooks/` encapsulate query/mutation logic:
 - `hooks/useIncidents.ts` — `useIncidents`, `useCreateIncident`, `useUpdateIncident`, `useDeleteIncident`, `useAcknowledgeIncident`, `useEngageIncident`, `useIncidentCauses` (calls internal `/api/incidents` routes). Create/update/delete invalidate everything under the `incidents` key so cause suggestions refresh too
@@ -97,6 +97,16 @@ Design and decisions: `docs/incident-schema-v2-plan.md` (rev 2; read its Status 
 - `downtimeMinutes` (impact → mitigated) and `outageMinutes` (impact → resolved) return 0 for open or out-of-order incidents so chart totals never go negative.
 - The modal (`IncidentModal.tsx`) opens new incidents in **quick start** (title, product, severity, impact start and detected defaulting to now, detection method, audience, impact level); "Show full form" reveals the rest. Times are typed text with one-minute precision (`normalizeTypedTime`); local date + time convert to ISO with `new Date(y, m, d, h, min).toISOString()`.
 
+## Better Stack Status Report Sync
+
+Every **manual** report on the Better Stack status page (status.digitalairstrike.io, page `169272`) becomes one portal incident (Cameron, 2026-12-14). Rules are pure functions in `lib/betterstackStatusReports.ts` (tested); `lib/betterstackSync.ts` fetches and writes; `POST /api/betterstack/status-reports/sync` runs it. The admin Incident Management page syncs on open, every 5 minutes while open (`useStatusReportSync`, a React Query query on purpose) and from its "Sync from Better Stack" button. Polling, not a webhook, because the portal runs locally.
+
+- Maintenance reports and reports starting before `SYNC_START` (Dec 8, 2026 00:00 Phoenix; earlier ones came from the Excel import) are skipped.
+- Title loses stage prefixes ("Postmortem -", "CLOSED -", …) and the P-level, which becomes severity (P4 if missing). Product = each affected component's status page **section**, renamed with `PRODUCT_ALIASES` (several = one multi-app row). Impact level = outage if any update had downtime, else degraded. Audience external.
+- Impact start = report start, source `estimated` (the real start is typed later). **Resolved** (not Mitigated) = the first update where every component is resolved, source `betterstack`; filled later if the report resolves after the incident was created, never over a typed time.
+- Detection method `unknown` ("Unknown (needs triage)") and `needs_triage = true`. Saving the incident in the edit form clears `needs_triage` (`formToInsert`). The table tags these "Needs triage".
+- `incidents.betterstack_report_id` is unique, so concurrent syncs can't duplicate. Deleting a synced incident records its report in `betterstack_ignored_reports` so it isn't re-created.
+
 ## Excel Import
 
 `scripts/import-incidents.ts <file.csv> [--parity | --commit]` (`npm run db:import -- <file.csv>`) imports the Excel incident log; the pure mapping is `lib/incidentImport.ts` (`importIncidentsCsv`, `parseCsv`, `parseExcelDateTime`). Usage and mapping rules are in README.md ("Importing the Excel incident log").
@@ -125,6 +135,7 @@ Product names may contain "&"; only commas separate products (see Multi-app inci
 | `/api/users/[id]` | PUT, DELETE | Role update, delete; Admin only; self-delete prevented |
 | `/api/betterstack/monitors` | GET | Proxies Better Stack API with pagination |
 | `/api/betterstack/history` | GET | Better Stack uptime history |
+| `/api/betterstack/status-reports/sync` | POST | Admin only. Creates incidents from new status page reports and fills Resolved; returns `{ created, resolved, syncedAt }` (see "Better Stack Status Report Sync") |
 | `/api/vendor-status` | GET | Aggregates live status from third-party vendor APIs (RSS + Statuspage JSON); no auth required — all sources are public |
 | `/api/cdxp-job-status` | GET | Queries etl01/SSISDB via `mssql`; returns job stats, sparklines, running jobs, recent failures |
 | `/api/jira/projects` | GET | Fetch Jira projects |

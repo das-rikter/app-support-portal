@@ -40,6 +40,12 @@ export const incidents = pgTable("incidents", {
   // Optional link to that earlier incident. Deleting it clears the link.
   relatedIncidentId: integer("related_incident_id").references((): AnyPgColumn => incidents.id, { onDelete: "set null" }),
   postmortemUrl: text("postmortem_url").default(""),
+  // Set when the incident was created from a Better Stack status report
+  // (lib/betterstackSync.ts). Unique, so one report never makes two incidents.
+  betterstackReportId: text("betterstack_report_id").unique(),
+  // True for incidents the sync created: an Admin still has to fill in what
+  // Better Stack can't know. Saving the incident in the edit form clears it.
+  needsTriage: boolean("needs_triage").notNull().default(false),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 }, (t) => [
@@ -62,6 +68,14 @@ export const rootCauseCategories = pgTable("root_cause_categories", {
   sortOrder: integer("sort_order").notNull().default(0),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
+});
+
+// Better Stack status reports whose portal incident an Admin deleted. The sync
+// skips them, so a deliberately deleted incident is not created again.
+export const betterstackIgnoredReports = pgTable("betterstack_ignored_reports", {
+  reportId: text("report_id").primaryKey(),
+  title: text("title").notNull().default(""), // the deleted incident's title, for reference
+  ignoredAt: timestamp("ignored_at", { withTimezone: true }).notNull().default(sql`now()`),
 });
 
 export const users = pgTable("users", {
