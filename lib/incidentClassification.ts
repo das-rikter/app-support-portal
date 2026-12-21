@@ -23,6 +23,9 @@ export const DETECTION_METHODS = [
   { value: "internal_team_member", label: "Internal team member" },
   { value: "client_report", label: "Client report" },
   { value: "partner_report", label: "Partner report" },
+  // Placeholder for incidents created from a Better Stack status report, which
+  // can't say how the team first learned of it. An Admin picks the real one.
+  { value: "unknown", label: "Unknown (needs triage)" },
 ] as const;
 
 export type Audience = (typeof AUDIENCES)[number]["value"];

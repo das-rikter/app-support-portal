@@ -71,6 +71,36 @@ export function useEngageIncident() {
   });
 }
 
+export interface StatusReportSyncResult {
+  created: number;
+  resolved: number;
+  syncedAt: string;
+}
+
+const SYNC_INTERVAL_MS = 5 * 60 * 1000;
+
+// Better Stack status report sync (Admin page only). Written as a query rather
+// than a mutation so React Query runs it on page open and every 5 minutes while
+// the page is open; refetch() is the "Sync from Better Stack" button. It changes
+// data, so it refreshes the incident list whenever it created or resolved one.
+export function useStatusReportSync() {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ["betterstack", "status-report-sync"],
+    queryFn: async () => {
+      const result = await fetchJson<StatusReportSyncResult>("/api/betterstack/status-reports/sync", { method: "POST" });
+      if (result.created || result.resolved) {
+        await queryClient.invalidateQueries({ queryKey: incidentKeys.all });
+      }
+      return result;
+    },
+    refetchInterval: SYNC_INTERVAL_MS,
+    refetchOnWindowFocus: false,
+    staleTime: 60 * 1000, // going back to the page within a minute doesn't sync again
+    retry: false,         // a failed sync shows its error; the next interval tries again
+  });
+}
+
 // Causes already in use (most used first), for the form's suggestion list.
 // Its key sits under incidentKeys.all, so saving an incident refreshes it too.
 export function useIncidentCauses() {

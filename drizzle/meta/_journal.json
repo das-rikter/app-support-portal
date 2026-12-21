@@ -50,6 +50,13 @@
       "when": 1796670117284,
       "tag": "0006_fair_goblin_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797874462149,
+      "tag": "0007_worthless_wildside",
+      "breakpoints": true
     }
   ]
 }
